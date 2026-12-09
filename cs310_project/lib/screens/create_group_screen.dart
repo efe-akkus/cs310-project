@@ -30,7 +30,7 @@ class _CreateGroupScreenState extends State<CreateGroupScreen> {
     );
     if (!ok || !mounted) return;
     try {
-      final g = AppScope.of(context).createGroup(name.text, currency);
+      final g = AppScope.read(context).createGroup(name.text, currency);
       // Open the new group and show its invite code right away.
       Navigator.pushReplacement(
         context,

@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "105537786099",
+    "project_id": "splitmate-cs310-group31",
+    "storage_bucket": "splitmate-cs310-group31.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:105537786099:android:fa21172598d725be69e786",
+        "android_client_info": {
+          "package_name": "com.example.cs310_project"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyBD_2eDReqCYCwalefM1Jporkwi3Z9HhFw"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

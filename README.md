@@ -1,10 +1,16 @@
 # SplitMate
 
-Shared group expenses and clear balances. **CS310 Group 31 - Step 2.2**.
+Shared group expenses and clear balances. **CS310 Group 31 - Step 3 in progress**.
+
+## Current scope
+
+Efe's Step 3 work connects login, registration, logout and the personal profile to **Firebase Authentication + Cloud Firestore**, with shared state managed by **Provider**. Theme preference is stored with Shared Preferences.
+
+**Group membership, invitations, expense and repayment cloud integration remain assigned to Emir and Yunus.** Those features currently retain the existing local implementation. Real accounts start with an empty group list; Step 2 sample people and groups are not loaded into production sessions. This is an individual-feature handoff, not a claim that the whole Step 3 is finished.
 
 ## Run
 
-Tested with **Flutter 3.47.5 stable / Dart 3.13.4** on an iOS simulator.
+Tested toolchain: **Flutter 3.47.5 stable / Dart 3.13.4**. Android (API 24+) and iOS (15+) are configured for the same Firebase project.
 
 ```sh
 git clone https://github.com/efe-akkus/cs310-project.git
@@ -13,26 +19,21 @@ flutter pub get
 flutter run
 ```
 
-Start an Android emulator or iOS simulator before running. No Firebase configuration or API key is needed for this UI submission. Internet is needed for the network photo and map tiles.
+Start an Android emulator or iOS simulator first. Use **Create account** to register a real email/password account; passwords must have at least 8 characters. The old preview login no longer works in the production entry point. Test credentials for grading belong in the private SUCourse PDF, not this public repository.
 
-Demo login: `efe.akkus@sabanciuniv.edu`, any password of at least 8 characters. For a debtor preview use `yunus@example.com`. Sample invite code: `TRIP-7K2M`. These are device-local preview identities; passwords are not authenticated or stored.
+Firebase project: `splitmate-cs310-group31`. Required public Android/iOS client configuration is included. Email/password Authentication is enabled. Firestore's default database is in `europe-west3` (Frankfurt). See [Firebase setup and handoff](docs/STEP3_EFE_HANDOFF.md).
 
-## Implemented in Step 2.2
+## Efe's implemented features
 
-- Login, registration, profile editing and light/dark appearance.
-- Create/join groups, member lists, owner invite-code reset and favorite groups.
-- Model-backed expense Cards; add, view, edit and confirmed delete actions.
-- Equal splitting with integer minor units, balances and partial/full repayment recording.
-- Optional expense location selected on an interactive map.
-- Inline form validation and confirmation dialogs, shared widgets and styles.
-- Bundled receipt image and Roboto font, HTTPS city image with fallback.
-- Device-local persistence of preview records and profile settings.
+- Real email/password registration, login and sign-out; common authentication errors and duplicate-request prevention.
+- Firebase auth-state restoration and a session-specific Navigator that removes protected routes on sign-out.
+- Typed `UserProfile` model with null-safe JSON conversion.
+- Private profile at `users/{Firebase UID}`: full name, email, optional HTTPS photo URL and IBAN.
+- Profile creation, live reads, confirmed updates, loading/error feedback and retry.
+- Provider-managed account/profile state; shared theme with device persistence.
+- UID-scoped profile rules; other profiles and collection listing are denied.
 
-Firebase authentication, shared cloud data, backend authorization and Provider integration are planned for Step 3. OCR is deferred. The profile photo currently accepts an optional HTTPS URL. Payments record transfers made outside the application; no money is moved by SplitMate.
-
-## Submission and checks
-
-Step 2.1 was submitted. Step 2.2 is prepared for the team-reported extended deadline: **22 November 2026, 23:59 (Europe/Istanbul)**. The SUCourse report is named `CS310_Group31_Step2.2.pdf` and is delivered separately; its full commit ID identifies the submitted code snapshot.
+## Checks
 
 ```sh
 cd cs310_project
@@ -40,25 +41,27 @@ flutter analyze
 flutter test
 ```
 
-Final automated verification: **56 tests passed**, covering models, state, forms, group flows and light/dark portrait layouts at 320x568 and 430x932, including keyboard insets. Native integration captures core screens and exercises navigation, expense creation, map selection and payment recording. See the [submission checklist](docs/STEP2_2_SUBMISSION.md) and [detailed run instructions](cs310_project/README.md).
+The 73 unit/widget tests cover the existing group/expense UI plus account restoration, registration, authentication failures, profile updates/retry, stale-request isolation, protected navigation, profile validation and theme/account isolation. Native Firebase integration tests are documented in the app README and use credentials supplied outside the repository.
 
-## Team and member contributions
+## Team and scope
 
-| Member | Student ID | Step 2 responsibilities |
+| Member | ID | Step 3 responsibility |
 | --- | --- | --- |
-| Efe Çağan Akkuş | 32413 | Login, registration, profile and theme; AI-assisted UI baseline and final integration/testing |
-| Emir Keskin | 31020 | Flutter starter; groups, create/join, members and invitations; group tests |
-| Yunus Emre Yolal | 31294 | Step 2 coordinator; expenses, balances, payments and map |
+| Efe Çağan Akkuş | 32413 | Authentication, profile, Provider integration and theme |
+| Emir Keskin | 31020 | Groups, creation/joining, membership and invitations |
+| Yunus Emre Yolal | 31294 | Expenses, balances, repayments and map-linked expense data |
 
-Screen responsibilities above were confirmed by the team. Yunus's work was submitted through Efe's account; it is not represented as an independently authored Yunus GitHub commit. The initial UI baseline and subsequent test/report preparation used Codex assistance. The course separately evaluates each member's own GitHub history and TA explanation.
+Step 3 coordinator: to be confirmed by the team. Every member must implement a data-connected feature and commit through their own account. Step 3 deadline: **18 December 2026, 23:59 (Europe/Istanbul)**.
 
-See [contribution details](docs/STEP2_2_EKIP_GOREVLERI.md).
+## Documentation
 
-## Design and earlier documents
-
-- [Design decisions (Turkish)](TASARIM_KARARLARI.md)
+- [Detailed app instructions](cs310_project/README.md)
+- [Efe's Step 3 architecture and teammate handoff](docs/STEP3_EFE_HANDOFF.md)
+- [Design decisions](TASARIM_KARARLARI.md)
 - [Submitted Step 2.1 wireframes](docs/CS310_Group31_Step2.1.pdf)
-- [Screen descriptions and navigation](docs/SplitMate_Step2.1_Screen_Specification.md)
-- [Historical Step 1 proposal](docs/CS310_SplitMate_Group31_Step1_Proposal.pdf) - the earlier offline scope was later revised with TA approval.
+- [Historical Step 2.2 checklist](docs/STEP2_2_SUBMISSION.md)
+- [Historical Step 1 proposal](docs/CS310_SplitMate_Group31_Step1_Proposal.pdf)
+
+Step 3 uses the approved shared-account scope. OCR remains deferred. The application records repayments and does not transfer money.
 
 Repository: https://github.com/efe-akkus/cs310-project

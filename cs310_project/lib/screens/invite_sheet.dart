@@ -31,7 +31,7 @@ class _InviteSheetState extends State<InviteSheet> {
     );
     if (!ok || !mounted) return;
     try {
-      AppScope.of(context).resetInviteCode(widget.group);
+      AppScope.read(context).resetInviteCode(widget.group);
       setState(
         () => message = 'New code created. The old code no longer works.',
       );

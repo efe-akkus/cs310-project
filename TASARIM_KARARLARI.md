@@ -124,3 +124,12 @@ Ekranlar üç üyeye sonraki inceleme/düzenleme için paylaştırıldı: Efe gi
 - UI, cihaz üzerinde yerel örnek veri ile çalışır. Firebase ve Provider Step 3'e, OCR sonraki geliştirmeye bırakıldı.
 - Teslim PDF'sinde son kod commit'i, gerçek uygulama ekran görüntüleri ve Member Contributions yer alır.
 - Step 2.2 için SUCourse'a tek PDF yüklenir; çalışır kaynak kod public GitHub'da tutulur.
+
+
+## 10 Aralık 2026 - Step 3, Efe kapsamı
+
+- Ortak Firebase projesi: `splitmate-cs310-group31`; Authentication e-posta/parola, Firestore default veritabanı Frankfurt. Gemini ve Analytics kurulumda kapalı seçildi.
+- Efe: gerçek hesaplar, private `users/{uid}` profili, Provider oturum/profil durumu ve Shared Preferences tema ayarı. UID artık e-posta değil Firebase kimliğidir.
+- Emir'in gruplar/davet/üyelik ve Yunus'un masraf/bakiye/ödeme veri bağlantıları bu çalışmanın dışında. Gerçek oturumlara Step 2 örnek grupları yüklenmez.
+- Kişisel profil yalnızca sahibi tarafından okunur/güncellenir. Grup üyelerine isim/fotoğraf/IBAN gösterimi, grup üyelik kurallarıyla ayrıca tasarlanacak.
+- Oturum değişiminde korunan rota geçmişi temizlenir; başarısız profil yükleme/kaydetme tekrar denenebilir. Fotoğraf için opsiyonel HTTPS URL yaklaşımı korunur; OCR ertelendi.

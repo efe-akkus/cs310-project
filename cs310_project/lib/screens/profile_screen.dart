@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
+import '../state/account_state.dart';
 import '../state/app_state.dart';
 import '../widgets/common.dart';
 
@@ -7,28 +9,38 @@ class ProfileScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final app = AppScope.of(context);
+    final account = context.watch<AccountState?>();
+    final profile = account?.profile ?? app.typedProfile;
     return Scaffold(
       appBar: AppBar(title: const Text('My profile')),
       body: PageBody(
         children: [
           const SizedBox(height: 16),
-          Center(
-            child: Avatar(
-              app.name,
-              url: app.profile['photo'] ?? '',
-              radius: 46,
+          if (account?.profileLoading == true) const LinearProgressIndicator(),
+          if (account?.profileError != null) ...[
+            Text(
+              account!.profileError!,
+              style: TextStyle(color: Theme.of(context).colorScheme.error),
             ),
+            TextButton(
+              onPressed: account.retryProfile,
+              child: const Text('Reload profile'),
+            ),
+          ],
+          if (app.storageError != null) Text(app.storageError!),
+          Center(
+            child: Avatar(profile.fullName, url: profile.photoUrl, radius: 46),
           ),
           const SizedBox(height: 20),
           Text(
-            app.name,
+            profile.fullName,
             textAlign: TextAlign.center,
             style: Theme.of(
               context,
             ).textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.bold),
           ),
           const SizedBox(height: 8),
-          Text(app.userId, textAlign: TextAlign.center),
+          Text(profile.email, textAlign: TextAlign.center),
           const SizedBox(height: 28),
           Card(
             child: Padding(
@@ -49,14 +61,12 @@ class ProfileScreen extends StatelessWidget {
                     ],
                   ),
                   const SizedBox(height: 16),
-                  Text(
-                    app.profile['iban']!.isEmpty
-                        ? 'No IBAN added'
-                        : app.profile['iban']!,
-                  ),
+                  Text(profile.iban.isEmpty ? 'No IBAN added' : profile.iban),
                   const SizedBox(height: 8),
-                  const Text(
-                    'Optional. Visible to fellow group members only in payment details.',
+                  Text(
+                    account == null
+                        ? 'Optional. Visible to fellow group members only in payment details.'
+                        : 'Optional. Stored with your profile for payment details.',
                     style: TextStyle(fontSize: 12),
                   ),
                 ],
@@ -67,7 +77,11 @@ class ProfileScreen extends StatelessWidget {
           PrimaryAction(
             'Edit profile',
             icon: Icons.edit_outlined,
-            onPressed: () => openSheet(context, const EditProfileSheet()),
+            onPressed:
+                account != null &&
+                    (account.profile == null || account.savingProfile)
+                ? null
+                : () => openSheet(context, const EditProfileSheet()),
           ),
           const SectionLabel('Appearance'),
           Card(
@@ -81,25 +95,39 @@ class ProfileScreen extends StatelessWidget {
           ),
           const SizedBox(height: 24),
           OutlinedButton.icon(
-            onPressed: () async {
-              if (!await confirm(
-                context,
-                'Sign out?',
-                'Your preview data stays on this device.',
-                action: 'Sign out',
-              )) {
-                return;
-              }
-              if (!context.mounted) return;
-              Navigator.of(context).popUntil((route) => route.isFirst);
-              app.signOut();
-            },
+            onPressed: account?.busy == true || account?.savingProfile == true
+                ? null
+                : () async {
+                    if (!await confirm(
+                      context,
+                      'Sign out?',
+                      account == null
+                          ? 'Your preview data stays on this device.'
+                          : 'You will return to the login screen.',
+                      action: 'Sign out',
+                    )) {
+                      return;
+                    }
+                    if (!context.mounted) return;
+                    if (account == null) {
+                      Navigator.of(context).popUntil((route) => route.isFirst);
+                      app.signOut();
+                    } else if (!await account.signOut() && context.mounted) {
+                      toast(
+                        context,
+                        account.authError ??
+                            'Could not sign out. Please try again.',
+                      );
+                    }
+                  },
             icon: const Icon(Icons.logout),
             label: const Text('Sign out'),
           ),
           const SizedBox(height: 20),
-          const Text(
-            'SplitMate · Group 31\nCourse preview • Local sample data',
+          Text(
+            account == null
+                ? 'SplitMate · Group 31\nCourse preview • Local sample data'
+                : 'SplitMate · Group 31',
             textAlign: TextAlign.center,
             style: TextStyle(fontSize: 12),
           ),
@@ -123,10 +151,10 @@ class _EditProfileSheetState extends State<EditProfileSheet> {
   void didChangeDependencies() {
     super.didChangeDependencies();
     if (!initialized) {
-      final p = AppScope.of(context).profile;
-      name = TextEditingController(text: p['name']);
-      iban = TextEditingController(text: p['iban']);
-      photo = TextEditingController(text: p['photo']);
+      final p = AppScope.of(context).typedProfile;
+      name = TextEditingController(text: p.fullName);
+      iban = TextEditingController(text: p.iban);
+      photo = TextEditingController(text: p.photoUrl);
       initialized = true;
     }
   }
@@ -142,11 +170,24 @@ class _EditProfileSheetState extends State<EditProfileSheet> {
   @override
   Widget build(BuildContext context) {
     final app = AppScope.of(context);
+    final account = context.watch<AccountState?>();
+    final saving = account?.savingProfile ?? false;
     return SheetBody(
       title: 'Edit profile',
       children: [
         Center(child: Avatar(name.text, url: photo.text, radius: 36)),
         const SizedBox(height: 20),
+        if (account?.saveError != null) ...[
+          Semantics(
+            liveRegion: true,
+            child: Text(
+              account!.saveError!,
+              style: TextStyle(color: Theme.of(context).colorScheme.error),
+            ),
+          ),
+          const SizedBox(height: 12),
+        ],
+        if (saving) const LinearProgressIndicator(),
         Form(
           key: form,
           autovalidateMode: AutovalidateMode.onUserInteraction,
@@ -154,20 +195,26 @@ class _EditProfileSheetState extends State<EditProfileSheet> {
             children: [
               TextFormField(
                 controller: name,
+                enabled: !saving,
                 decoration: const InputDecoration(labelText: 'Full name'),
-                validator: requiredText,
+                validator: (v) => (v?.trim().length ?? 0) > 60
+                    ? 'Use at most 60 characters.'
+                    : requiredText(v),
                 maxLength: 60,
               ),
               const SizedBox(height: 16),
               TextFormField(
                 controller: photo,
+                enabled: !saving,
                 keyboardType: TextInputType.url,
                 decoration: InputDecoration(
                   labelText: 'Photo URL · optional',
                   hintText: 'https://...',
                   suffixIcon: IconButton(
                     tooltip: 'Remove photo',
-                    onPressed: () => setState(() => photo.clear()),
+                    onPressed: saving
+                        ? null
+                        : () => setState(() => photo.clear()),
                     icon: const Icon(Icons.close),
                   ),
                 ),
@@ -181,12 +228,13 @@ class _EditProfileSheetState extends State<EditProfileSheet> {
               ),
               const SizedBox(height: 8),
               TextButton(
-                onPressed: () => setState(() {}),
+                onPressed: saving ? null : () => setState(() {}),
                 child: const Text('Preview photo'),
               ),
               const SizedBox(height: 8),
               TextFormField(
                 controller: iban,
+                enabled: !saving,
                 decoration: const InputDecoration(labelText: 'IBAN · optional'),
                 textCapitalization: TextCapitalization.characters,
                 validator: ibanError,
@@ -195,27 +243,41 @@ class _EditProfileSheetState extends State<EditProfileSheet> {
           ),
         ),
         const SizedBox(height: 12),
-        const Text(
-          'Your IBAN is shown to fellow group members in payment details. Leave it blank or remove it at any time.',
+        Text(
+          account == null
+              ? 'Your IBAN is shown to fellow group members in payment details. Leave it blank or remove it at any time.'
+              : 'Your IBAN is optional. Leave it blank or remove it at any time.',
         ),
         const SizedBox(height: 24),
         PrimaryAction(
-          'Save profile',
-          onPressed: () async {
-            if (!form.currentState!.validate()) return;
-            if (!await confirm(
-              context,
-              'Save profile changes?',
-              'Update your name and optional payment/photo details?',
-              action: 'Save profile',
-            )) {
-              return;
-            }
-            if (!context.mounted) return;
-            app.updateProfile(name.text, iban.text, photo.text);
-            Navigator.pop(context);
-            toast(context, 'Profile updated.');
-          },
+          saving ? 'Saving…' : 'Save profile',
+          onPressed: saving
+              ? null
+              : () async {
+                  if (!form.currentState!.validate()) return;
+                  if (!await confirm(
+                    context,
+                    'Save profile changes?',
+                    'Update your name and optional payment/photo details?',
+                    action: 'Save profile',
+                  )) {
+                    return;
+                  }
+                  if (!context.mounted) return;
+                  if (account == null) {
+                    app.updateProfile(name.text, iban.text, photo.text);
+                  } else {
+                    final saved = await account.updateProfile(
+                      name.text,
+                      iban.text,
+                      photo.text,
+                    );
+                    if (!saved) return;
+                  }
+                  if (!context.mounted) return;
+                  Navigator.pop(context);
+                  toast(context, 'Profile updated.');
+                },
         ),
       ],
     );

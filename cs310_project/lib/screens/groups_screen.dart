@@ -128,8 +128,10 @@ class GroupsScreen extends StatelessWidget {
             label: const Text('Join with invite code'),
           ),
           const SizedBox(height: 16),
-          const Text(
-            'Preview data is saved on this device. Accounts and cross-device sharing will connect in Step 3.',
+          Text(
+            app.previewData
+                ? 'Preview data is saved on this device. Accounts and cross-device sharing will connect in Step 3.'
+                : 'Group previews currently stay on this device.',
             style: TextStyle(fontSize: 12),
           ),
         ],

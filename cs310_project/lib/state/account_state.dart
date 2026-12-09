@@ -1,0 +1,179 @@
+import 'dart:async';
+import 'package:flutter/foundation.dart';
+import '../models/user_profile.dart';
+import '../services/account_service.dart';
+import '../services/firebase_account_service.dart' show accountError;
+
+/// Owns Firebase session/profile state. Widgets only call this Provider.
+class AccountState extends ChangeNotifier {
+  final AuthService auth;
+  final ProfileRepository repository;
+  StreamSubscription<AuthIdentity?>? _authSubscription;
+  StreamSubscription<UserProfile?>? _profileSubscription;
+  AuthIdentity? user;
+  UserProfile? profile;
+  bool restoringSession = true, profileLoading = false;
+  bool busy = false, savingProfile = false;
+  String? authError, profileError, saveError;
+  String? _registrationName;
+  int _generation = 0;
+  bool _disposed = false;
+
+  AccountState({required this.auth, required this.repository}) {
+    _authSubscription = auth.authChanges().listen(
+      _sessionChanged,
+      onError: (Object error) {
+        restoringSession = false;
+        authError = accountError(error);
+        _notify();
+      },
+    );
+  }
+
+  void _notify() {
+    if (!_disposed) notifyListeners();
+  }
+
+  Future<void> _sessionChanged(AuthIdentity? identity) async {
+    final generation = ++_generation;
+    final oldSubscription = _profileSubscription;
+    _profileSubscription = null;
+    user = identity;
+    if (identity == null) _registrationName = null;
+    profile = null;
+    profileError = null;
+    saveError = null;
+    restoringSession = false;
+    profileLoading = identity != null;
+    _notify();
+    await oldSubscription?.cancel();
+    if (identity == null || _disposed || generation != _generation) return;
+    try {
+      final loaded = await repository.ensureProfile(
+        identity,
+        name: _registrationName,
+      );
+      if (_disposed || generation != _generation) return;
+      profile = loaded;
+      profileLoading = false;
+      _registrationName = null;
+      _notify();
+      _profileSubscription = repository
+          .watch(identity.uid)
+          .listen(
+            (value) {
+              if (_disposed || generation != _generation) return;
+              profile = value;
+              profileError = value == null
+                  ? 'Your profile is missing. Reload it to continue.'
+                  : null;
+              _notify();
+            },
+            onError: (Object error) {
+              if (_disposed || generation != _generation) return;
+              profileError = accountError(error);
+              _notify();
+            },
+          );
+    } catch (error) {
+      if (_disposed || generation != _generation) return;
+      profileLoading = false;
+      profileError = accountError(error);
+      _notify();
+    }
+  }
+
+  Future<void> retryProfile() async {
+    if (profileLoading || user == null) return;
+    await _sessionChanged(user);
+  }
+
+  Future<bool> signIn(String email, String password) =>
+      _authenticate(() => auth.signIn(email, password));
+
+  Future<bool> register(String name, String email, String password) async {
+    if (busy) return false;
+    _registrationName = name.trim();
+    final result = await _authenticate(() => auth.register(email, password));
+    if (!result) _registrationName = null;
+    return result;
+  }
+
+  Future<bool> _authenticate(Future<void> Function() operation) async {
+    if (busy) return false;
+    busy = true;
+    authError = null;
+    _notify();
+    try {
+      await operation();
+      return true;
+    } catch (error) {
+      authError = accountError(error);
+      return false;
+    } finally {
+      busy = false;
+      _notify();
+    }
+  }
+
+  Future<bool> signOut() async {
+    if (busy) return false;
+    busy = true;
+    authError = null;
+    _notify();
+    try {
+      await auth.signOut();
+      // Clear protected state even if a platform auth event arrives later.
+      await _sessionChanged(null);
+      return true;
+    } catch (error) {
+      authError = accountError(error);
+      return false;
+    } finally {
+      busy = false;
+      _notify();
+    }
+  }
+
+  Future<bool> updateProfile(String name, String iban, String photo) async {
+    final current = profile;
+    if (savingProfile || current == null || current.uid != user?.uid) {
+      return false;
+    }
+    if (name.trim().isEmpty || name.trim().length > 60) {
+      saveError = 'Use a name between 1 and 60 characters.';
+      _notify();
+      return false;
+    }
+    final generation = _generation;
+    final updated = current.edit(name: name, iban: iban, photo: photo);
+    savingProfile = true;
+    saveError = null;
+    _notify();
+    try {
+      await repository.update(updated);
+      if (_disposed || generation != _generation) return false;
+      profile = updated;
+      profileError = null;
+      _notify();
+      return true;
+    } catch (error) {
+      if (!_disposed && generation == _generation) {
+        saveError = accountError(error);
+      }
+      return false;
+    } finally {
+      savingProfile = false;
+      _notify();
+    }
+  }
+
+  @override
+  void dispose() {
+    _disposed = true;
+    _generation++;
+    _authSubscription?.cancel();
+    _profileSubscription?.cancel();
+    super.dispose();
+  }
+}

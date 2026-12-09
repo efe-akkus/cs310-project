@@ -122,3 +122,9 @@ app.*.symbols
 .DS_Store
 .idea/
 .vscode/
+
+# Private Firebase administration / local cloud-test credentials
+**/*firebase-adminsdk*.json
+**/*service-account*.json
+**/private-account.json
+**/*test-credentials*.json

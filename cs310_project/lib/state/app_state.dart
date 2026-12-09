@@ -2,6 +2,8 @@ import 'dart:convert';
 import 'dart:math';
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:provider/provider.dart';
+import '../models/user_profile.dart';
 import '../models/ledger.dart';
 
 const efeId = 'efe.akkus@sabanciuniv.edu';
@@ -10,6 +12,8 @@ const yunusId = 'yunus@example.com';
 
 class AppState extends ChangeNotifier {
   final SharedPreferences? preferences;
+  final bool previewData;
+  UserProfile? _accountProfile;
   String userId = efeId;
   bool signedIn = false;
   bool dark = false;
@@ -21,10 +25,67 @@ class AppState extends ChangeNotifier {
   };
   List<ExpenseGroup> groups = [];
   Set<String> favorites = {};
-  AppState([this.preferences]) {
+  AppState([this.preferences]) : previewData = true {
     _seed();
     _restore();
   }
+
+  /// Production sessions start empty. Group/expense cloud integration belongs
+  /// to the other members; no Step 2 sample records are shown to real users.
+  AppState.authenticated(this.preferences) : previewData = false {
+    userId = '';
+    profiles.clear();
+    dark = preferences?.getBool('splitmate.theme.dark') ?? false;
+  }
+
+  UserProfile get typedProfile =>
+      _accountProfile ??
+      UserProfile(
+        uid: userId,
+        email: userId,
+        fullName: profile['name'] ?? '',
+        iban: profile['iban'] ?? '',
+        photoUrl: profile['photo'] ?? '',
+      );
+
+  /// Adapter for the existing group screens until their Firestore work lands.
+  /// All keys are Firebase UIDs in production, not email addresses.
+  void applyAccount(AuthIdentity? identity, UserProfile? value) {
+    final nextId = identity?.uid ?? '';
+    if (nextId != userId) {
+      userId = nextId;
+      groups.clear();
+      profiles.clear();
+      favorites.clear();
+      storageError = null;
+      final raw = preferences?.getString('splitmate.local-features.$nextId');
+      if (nextId.isNotEmpty && raw != null) {
+        try {
+          final json = jsonDecode(raw) as Map<String, dynamic>;
+          groups = (json['groups'] as List)
+              .map((g) => ExpenseGroup.fromJson(g))
+              .toList();
+          favorites = Set<String>.from(json['favorites'] ?? []);
+        } catch (_) {
+          storageError = 'Local group preview could not be restored.';
+        }
+      }
+    }
+    signedIn = identity != null;
+    _accountProfile = value;
+    if (value != null && value.uid == userId) {
+      profiles[userId] = {
+        'name': value.fullName,
+        'iban': value.iban,
+        'photo': value.photoUrl,
+      };
+      for (final group in myGroups) {
+        group.members[userId] = value.fullName;
+      }
+    }
+    notifyListeners();
+  }
+
   void _seed() {
     final people = {
       efeId: 'Efe Çağan Akkuş',
@@ -76,7 +137,8 @@ class AppState extends ChangeNotifier {
     ];
   }
 
-  Map<String, String> get profile => profiles[userId]!;
+  Map<String, String> get profile =>
+      profiles[userId] ?? const {'name': '', 'iban': '', 'photo': ''};
   String get name => profile['name']!;
   List<ExpenseGroup> get myGroups {
     final result = groups.where((g) => g.members.containsKey(userId)).toList();
@@ -114,6 +176,30 @@ class AppState extends ChangeNotifier {
 
   Future<void> save() async {
     notifyListeners();
+    if (!previewData) {
+      try {
+        final themeSaved = await preferences?.setBool(
+          'splitmate.theme.dark',
+          dark,
+        );
+        if (themeSaved == false) throw StateError('theme write failed');
+        if (userId.isNotEmpty) {
+          final saved = await preferences?.setString(
+            'splitmate.local-features.$userId',
+            jsonEncode({
+              'groups': groups.map((g) => g.toJson()).toList(),
+              'favorites': favorites.toList(),
+            }),
+          );
+          if (saved == false) throw StateError('write failed');
+        }
+        storageError = null;
+      } catch (_) {
+        storageError = 'Your changes could not be saved on this device.';
+        notifyListeners();
+      }
+      return;
+    }
     try {
       final ok = await preferences?.setString(
         'splitmate.v1',
@@ -134,6 +220,9 @@ class AppState extends ChangeNotifier {
   }
 
   void signIn(String email, {String? fullName}) {
+    if (!previewData) {
+      throw StateError('Use AccountState for Firebase authentication.');
+    }
     userId = email.trim().toLowerCase();
     profiles.putIfAbsent(
       userId,
@@ -224,6 +313,9 @@ class AppState extends ChangeNotifier {
   }
 
   void updateProfile(String name, String iban, String photo) {
+    if (!previewData) {
+      throw StateError('Use AccountState to save the Firestore profile.');
+    }
     profile.addAll({
       'name': name.trim(),
       'iban': iban.replaceAll(' ', '').toUpperCase(),
@@ -277,9 +369,14 @@ class AppState extends ChangeNotifier {
   }
 }
 
-class AppScope extends InheritedNotifier<AppState> {
-  const AppScope({super.key, required AppState state, required super.child})
-    : super(notifier: state);
-  static AppState of(BuildContext context) =>
-      context.dependOnInheritedWidgetOfExactType<AppScope>()!.notifier!;
+/// Compatibility wrapper: every existing screen now subscribes through Provider.
+class AppScope extends StatelessWidget {
+  final AppState state;
+  final Widget child;
+  const AppScope({super.key, required this.state, required this.child});
+  @override
+  Widget build(BuildContext context) =>
+      ChangeNotifierProvider<AppState>.value(value: state, child: child);
+  static AppState of(BuildContext context) => context.watch<AppState>();
+  static AppState read(BuildContext context) => context.read<AppState>();
 }

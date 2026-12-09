@@ -1,0 +1,60 @@
+# Step 3 - Efe account/profile handoff
+
+## Scope
+
+Efe owns Firebase Auth, personal profile, Provider integration and the persisted theme. Emir owns cloud groups/membership/invitations. Yunus owns cloud expenses/balances/repayments/map data. No group/expense repository or cloud CRUD is claimed by this change. Step 3 coordinator is not selected yet.
+
+## Shared project
+
+Project ID: `splitmate-cs310-group31`. Default Firestore database, Frankfurt `europe-west3`. Spark plan. Android package `com.example.cs310_project`, iOS bundle `com.example.cs310Project`. Required public Firebase configuration is committed; no administrator credentials or test password belongs in Git.
+
+The project owner must grant any needed console access to teammates separately. Do not create a second Firebase project for the same group. The client can run against the existing project without an administrative console login.
+
+## Data contract
+
+`users/{uid}` is a private profile; `{uid}` is the Firebase Auth UID, **not an email**.
+
+| Field | Type | Meaning |
+| --- | --- | --- |
+| uid | String | Same UID as document ID; immutable |
+| email | String | Auth account email; immutable in profile editor |
+| fullName | String | 1-60 characters |
+| photoUrl | String | Optional HTTPS image URL; empty string means absent |
+| iban | String | Optional normalized IBAN; empty string means absent |
+| createdAt | Timestamp | Server timestamp on initial creation |
+| updatedAt | Timestamp | Server timestamp on every write |
+
+`UserProfile.fromJson` tolerates missing/null/wrong-type strings, and takes the UID from the document path. Services convert raw Firestore data into model objects before UI/state use. Profile creation uses a transaction, so existing fields are not overwritten when an account signs in again. A failed profile bootstrap can be retried while keeping the signed-in identity, without registering again.
+
+## Provider contract
+
+`context.watch<AccountState>()` exposes typed `user`, `profile`, session/profile loading, errors and action progress. Authentication and profile writes go through its methods and the underlying services. Widgets must not call Firebase directly.
+
+Existing group screens use `AppScope.of(context)` (now a Provider wrapper) and `AppScope.read(context)` in event handlers. `AppState.userId` is a Firebase UID in production. The adapter updates the current user's display name, clears state on account changes, keeps local preview group data per UID and preserves the device theme. Replace the local group/expense operations with the assigned repositories in your own work.
+
+An entirely new Navigator is built for each signed-in UID / signed-out session. Logout, including an auth event from outside the profile screen, removes all protected routes and open sheets. Do not push a second home route after authentication; the account gate handles it.
+
+## Security boundaries for the next members
+
+Current rules grant only the owner get/create/update of `users/{uid}`, validate its shape and immutable fields, and deny user collection listing. All group/expense paths are denied until their corresponding data model and rules are implemented. Never replace these rules with blanket signed-in access or test-mode rules.
+
+Shared member names/photos and payment-recipient IBAN access need a membership-scoped design. Do not open the private profile collection to all signed-in users. Coordinate a group/member projection or a restricted access rule with the feature implementation. Optional profile photos continue to use HTTPS URLs; Storage/gallery upload is not part of this handoff.
+
+To set up a different project: register matching Android/iOS apps, update the three public client configs, enable Email/Password Auth, create the default Firestore database, then deploy root `firestore.rules`. Root `firebase.json` and `.firebaserc` select the shared project for the Firebase CLI. Console deployment can use the identical rules text. Do not deploy empty or test-mode rules.
+
+## Verification and remaining submission work
+
+- Unit/widget suite: 73 tests, including the existing 56 Step 2 tests.
+- Native cloud tests: `account_cloud_test.dart`, then `account_restore_test.dart`; private credentials must be supplied outside the repository. Use `--keep-app-running` for both runs and stop/relaunch without uninstalling so preference persistence is tested correctly.
+- Before the final group submission, verify all three members' data-connected features together, capture Firebase console records and core/error-state screenshots, prepare the private grading account and `CS310_Group31_Step3.pdf`, record the final full commit and name the coordinator.
+- Every member commits real data-connected work through their own GitHub account. Current work is Efe's part only.
+
+
+## Completed verification - 10 December 2026
+
+- All 73 unit/widget tests passed; analyzer clean.
+- iOS simulator build and actual Firebase registration/profile/theme test passed.
+- A second native process restored the Firebase session, fetched the saved profile, restored dark mode, logged out with no protected back route, and showed a real wrong-password error. Both test runs retained the installed app so preferences were not removed by the test runner.
+- Android debug APK built successfully after updating Kotlin to 2.4.21 and using the typed compilerOptions JVM target.
+- Live Firestore access checks passed: owner read/update allowed; anonymous read, another UID, collection listing, immutable-field changes, malformed data and unexpected fields denied.
+- Test account credentials stay in a private local file outside the repository. Demo profiles are synthetic.

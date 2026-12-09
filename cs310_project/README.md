@@ -1,14 +1,10 @@
-# SplitMate
+# SplitMate - Step 3 account/profile integration
 
-Shared expenses, clear balances. CS310 Group 31.
-
-## Step 2.2 status
-
-Flutter UI implementation with 10 main screens and contextual panels. Authentication and group sharing are **local previews**; Firebase authentication, backend authorization and cross-device sync are planned for Step 3. The application does not transfer money. OCR is deferred.
+CS310 Group 31. This update implements Efe's authentication, profile and theme features. Group/expense cloud integration remains with the other members.
 
 ## Run
 
-Tested toolchain: **Flutter 3.47.5 stable / Dart 3.13.4**.
+**Flutter 3.47.5 stable / Dart 3.13.4**. Start an iOS simulator or Android emulator (API 24+):
 
 ```sh
 cd cs310_project
@@ -16,61 +12,56 @@ flutter pub get
 flutter run
 ```
 
-Select a running Android emulator or iOS simulator. On macOS, open Simulator before `flutter run` if needed. Internet is required for the city photo and map tiles; local images and the bundled font work offline. No API key or Firebase configuration is required for this UI preview.
+Register through **Create account**, then log in with that email/password. Passwords require 8 or more characters. No fake password or preview login is accepted by `lib/main.dart`. Login and user records require an internet connection; offline support is not implemented for this step. Theme preference remains device-local.
 
-Preview login: `efe.akkus@sabanciuniv.edu`, with any password of at least 8 characters. To test an outgoing repayment, sign in as `yunus@example.com`. Passwords are not authenticated or stored. Preview accounts and groups exist on this device only. Sign-up accepts a full name and creates a local preview identity. Do not treat this as a production account system.
+## Firebase configuration
 
-Sample join code: **TRIP-7K2M**. Sign in with a different valid email to try joining. Resetting a code disables the previous code without removing existing members.
+- Project: `splitmate-cs310-group31`; plan: Spark.
+- Authentication: Email/Password enabled.
+- Default Firestore database: `europe-west3` (Frankfurt).
+- iOS bundle ID: `com.example.cs310Project`; Android package: `com.example.cs310_project`.
+- `lib/firebase_options.dart`, `ios/Runner/GoogleService-Info.plist` and `android/app/google-services.json` contain public client configuration, not admin credentials.
+- Root `firestore.rules` grants each signed-in user get/create/update of their own profile, validates fields, denies collection listing and other users' access. Group/expense rules are intentionally not provided by this update.
 
-## Implemented
+No Firebase service account or private key is needed to run the client. Keep test-account passwords and administrative credentials out of this public repository. See [setup and handoff](../docs/STEP3_EFE_HANDOFF.md) to deploy to a different project or add group services.
 
-- Login and registration forms with inline validation and confirmation on registration.
-- Group list, create, join preview/confirmation, member list and owner invite-code panel.
-- Model-backed expense Cards with detail, edit and confirmed deletion; creator-only UI edit/delete.
-- Equal splitting in integer minor units with deterministic rounding; recalculated balances and partial repayment records.
-- Expense date, payer, selected participants and optional map location (pan/zoom/tap to select a pin).
-- Profile name, optional HTTPS photo URL with initials fallback, optional IBAN checksum validation and copy in payment details.
-- App-wide dark theme, shared widgets/styles/spacing, local receipt illustration, network city image and bundled Roboto font.
-- Favorite groups and device-local persistence of preview records, profiles and appearance.
+## Architecture and scope
 
-Location is selected on the map; GPS is not requested. The photo input currently uses a URL rather than device gallery upload. An IBAN is not required to save a profile or record a repayment. The signed-in debtor can record payments up to a suggested outstanding repayment. Editing/deleting an expense recomputes net balances, including existing settlement records.
+- `lib/models/user_profile.dart`: typed identity and profile, null-safe JSON conversion.
+- `lib/services/account_service.dart`: authentication/profile interfaces.
+- `lib/services/firebase_account_service.dart`: Firebase Auth and Firestore adapters; friendly error mapping.
+- `lib/state/account_state.dart`: Provider state for session, profile, async operations and retry.
+- `lib/state/app_state.dart`: Provider-compatible bridge for the existing UI and persisted theme. Remaining group/expense previews are stored per UID and never shared between accounts.
+- `lib/main.dart`: Firebase initialization, session restoration, account gate and Navigator replacement on session changes. Initialization failures show retry, never a simulated successful login.
 
-## Checks
+Own screens use typed profiles. Firebase calls stay in services. Profiles contain `uid`, `email`, `fullName`, `photoUrl`, `iban`, `createdAt`, `updatedAt`; document IDs are Firebase UIDs. Profile names propagate through shared state. Photo input remains an optional HTTPS URL. Profile documents are private: payment/member profile sharing must be designed with the group's membership rules by the other members, without opening the private users collection.
+
+Step 2 fixtures are retained only for isolated legacy tests/screenshot tours through explicit `AppState()` construction. Production uses `AppState.authenticated(...)` and never seeds sample groups or accounts. Existing local group/expense operations are not represented as Firestore integration. Firebase-backed groups, invitations, expenses and repayments are still pending. OCR is deferred.
+
+## Verification
 
 ```sh
 flutter analyze
 flutter test
-flutter drive --driver=test_driver/integration_test.dart --target=integration_test/app_flow_test.dart -d <simulator-id>
 ```
 
-All 56 unit/widget tests pass. They cover currency parsing, rounding, excluded payers, edits/deletions/partial settlements, full repayment and duplicate-payment rejection, invite membership, IBAN validation, profile updates across groups and local persistence. Widget tests exercise light/dark layouts at 320x568 and 430x932, including keyboard insets. The native integration test navigates the app and writes labeled screenshots into the ignored `screenshots/` directory. Screenshot tests use fresh sample state and do not modify stored user preview data.
+73 unit/widget tests cover existing behavior and the new account/profile flow. The profile tests include null/malformed optional JSON, registration name, restored session, failed/duplicate login requests, loading/retry, failed-save recovery, snapshot updates, stale profile isolation after logout, UID-specific local previews and persisted dark theme. Widget tests check real-account UI errors, removal of protected routes and cancelled/invalid profile edits.
 
-## Team and member contributions
+To test against the actual Firebase project, create a private JSON file **outside the repository** with `STEP3_TEST_EMAIL` and `STEP3_TEST_PASSWORD`. Use a new disposable email for the first test. Never add that file to Git.
 
-| Member | ID | Team-confirmed implementation responsibility |
-| --- | --- | --- |
-| Efe Çağan Akkuş | 32413 | Login, registration, profile, theme; AI-assisted baseline, integration and final tests |
-| Emir Keskin | 31020 | Flutter starter, groups, create/join, members, invitations and group tests |
-| Yunus Emre Yolal | 31294 | Step 2 coordination, expenses, balances, payments and map |
+```sh
+flutter drive --keep-app-running --driver=test_driver/integration_test.dart --target=integration_test/account_cloud_test.dart --dart-define-from-file=/absolute/path/private-account.json -d <ios-simulator-id>
+flutter drive --keep-app-running --driver=test_driver/integration_test.dart --target=integration_test/account_restore_test.dart --dart-define-from-file=/absolute/path/private-account.json -d <ios-simulator-id>
+```
 
-Yunus's work was committed through Efe's account. This table describes the team's confirmed screen work, not separate GitHub authorship. The UI baseline and test/report preparation used Codex assistance. Each member should be able to explain their work at the TA meeting. See [contribution details](../docs/STEP2_2_EKIP_GOREVLERI.md).
+Run these in order, closing the application without uninstalling it between runs. `--keep-app-running` is required: the default Flutter drive cleanup uninstalls the app and removes its preferences, which would invalidate a restart-persistence test. The first creates a real test account, updates its Firestore profile and theme, and leaves it signed in. The second starts a new native process, verifies restored session/profile/theme, signs out and verifies a real wrong-password failure. Screenshots are saved under ignored `screenshots/`.
 
-## Structure
+The historical Step 2 tour is `integration_test/app_flow_test.dart` and intentionally uses fixture data; it does not verify Firebase.
 
-- `lib/models/ledger.dart`: expenses, groups, settlements and balance derivation.
-- `lib/state/app_state.dart`: preview state, membership operations and persistence.
-- `lib/theme/` and `lib/widgets/`: shared design and form helpers.
-- `lib/screens/`: auth, groups, expenses, profile and map selection.
+## Assets
 
-## Assets and services
+Roboto Regular/Bold and its Apache license are bundled under `assets/fonts/`. The local receipt illustration is generated geometric artwork. The HTTPS city image uses [Unsplash](https://images.unsplash.com/photo-1513635269975-59663e0ac1ad). Maps use flutter_map with visible OpenStreetMap attribution and a native tile cache. Photo/map availability depends on connectivity. The app records repayments made elsewhere and does not transfer money.
 
-- Roboto: Google Fonts / Apache 2.0, bundled license in `assets/fonts/LICENSE-Roboto.txt`.
-- Receipt illustration: generated locally for this project using simple geometric drawing.
-- City image: [Unsplash source](https://images.unsplash.com/photo-1513635269975-59663e0ac1ad). Loaded over HTTPS with a local fallback.
-- Map: flutter_map with visible OpenStreetMap attribution, app-identifying User-Agent and built-in native tile cache. [Tile policy](https://operations.osmfoundation.org/policies/tiles/). No bulk downloads or GPS lookup.
+## References
 
-## Submission
-
-Prepared for the team-reported extended deadline: **22 November 2026, 23:59 (Europe/Istanbul)**. Submit one group PDF named `CS310_Group31_Step2.2.pdf` through SUCourse. The PDF contains the public repository link, the full submitted code commit ID, labeled core-screen screenshots and Member Contributions. Runnable source stays in this public repository. APKs, screenshot ZIPs and the Step 2.1 PDF are not separate required Step 2.2 uploads in the specification.
-
-See the [final submission checklist](../docs/STEP2_2_SUBMISSION.md).
+[Firebase Flutter setup](https://firebase.google.com/docs/flutter/setup), [email/password authentication](https://firebase.google.com/docs/auth/flutter/password-auth), [Firestore rules](https://firebase.google.com/docs/firestore/security/rules-conditions), [Provider](https://pub.dev/packages/provider).
