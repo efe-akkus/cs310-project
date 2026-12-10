@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../models/ledger.dart';
+import '../models/profile_photo.dart';
 import '../theme/app_theme.dart';
 
 void toast(BuildContext context, String text) =>
@@ -155,12 +156,31 @@ class EmptyState extends StatelessWidget {
 }
 
 class Avatar extends StatelessWidget {
-  final String name, url;
+  final String name, url, photoBase64;
   final double radius;
-  const Avatar(this.name, {super.key, this.url = '', this.radius = 24});
+  const Avatar(
+    this.name, {
+    super.key,
+    this.url = '',
+    this.photoBase64 = '',
+    this.radius = 24,
+  });
   @override
   Widget build(BuildContext context) {
     final fallback = CircleAvatar(radius: radius, child: Text(initials(name)));
+    final bytes = ProfilePhoto.decode(photoBase64);
+    if (bytes != null) {
+      return ClipOval(
+        child: Image.memory(
+          bytes,
+          width: radius * 2,
+          height: radius * 2,
+          fit: BoxFit.cover,
+          gaplessPlayback: true,
+          errorBuilder: (_, error, stack) => fallback,
+        ),
+      );
+    }
     if (url.isEmpty) return fallback;
     return ClipOval(
       child: Image.network(

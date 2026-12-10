@@ -83,7 +83,11 @@ class _CreateGroupScreenState extends State<CreateGroupScreen> {
           ListTile(
             contentPadding: EdgeInsets.zero,
             // Same avatar as in the member list (photo if the user added one).
-            leading: Avatar(app.name, url: app.profile['photo'] ?? ''),
+            leading: Avatar(
+              app.name,
+              url: app.profile['photo'] ?? '',
+              photoBase64: app.profile['photoBase64'] ?? '',
+            ),
             title: Text(app.name),
             subtitle: const Text('You will join automatically.'),
           ),

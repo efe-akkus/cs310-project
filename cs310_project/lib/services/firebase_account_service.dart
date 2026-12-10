@@ -114,6 +114,7 @@ class FirestoreProfileRepository implements ProfileRepository {
       transaction.update(doc, {
         'fullName': profile.fullName,
         'photoUrl': profile.photoUrl,
+        'photoBase64': profile.photoBase64,
         'iban': profile.iban,
         'updatedAt': FieldValue.serverTimestamp(),
       });

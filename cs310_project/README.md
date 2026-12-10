@@ -30,11 +30,12 @@ No Firebase service account or private key is needed to run the client. Keep tes
 - `lib/models/user_profile.dart`: typed identity and profile, null-safe JSON conversion.
 - `lib/services/account_service.dart`: authentication/profile interfaces.
 - `lib/services/firebase_account_service.dart`: Firebase Auth and Firestore adapters; friendly error mapping.
+- `lib/services/profile_photo_picker.dart`: system gallery, bounded JPEG conversion in an isolate, cancellation/permission errors and UID-bound Android lost-selection recovery when the editor reopens.
 - `lib/state/account_state.dart`: Provider state for session, profile, async operations and retry.
 - `lib/state/app_state.dart`: Provider-compatible bridge for the existing UI and persisted theme. Remaining group/expense previews are stored per UID and never shared between accounts.
 - `lib/main.dart`: Firebase initialization, session restoration, account gate and Navigator replacement on session changes. Initialization failures show retry, never a simulated successful login.
 
-Own screens use typed profiles. Firebase calls stay in services. Profiles contain `uid`, `email`, `fullName`, `photoUrl`, `iban`, `createdAt`, `updatedAt`; document IDs are Firebase UIDs. Profile names propagate through shared state. Photo input remains an optional HTTPS URL. Profile documents are private: payment/member profile sharing must be designed with the group's membership rules by the other members, without opening the private users collection.
+Own screens use typed profiles. Firebase calls stay in services. Profiles contain `uid`, `email`, `fullName`, `photoUrl`, `photoBase64`, `iban`, `createdAt`, `updatedAt`; document IDs are Firebase UIDs. Profile names propagate through shared state. Photo input uses the system gallery picker. The chosen image is orientation-corrected, center-cropped to 256x256, re-encoded as a JPEG of at most 48 KiB and stripped of original metadata. It is saved as a bounded `photoBase64` string (at most 65,536 characters) only after the profile confirmation. Cancelling selection or closing the editor keeps the stored photo. Remove photo clears the thumbnail when the profile is saved. Existing HTTPS `photoUrl` values remain display-compatible, but the URL entry field is removed. No original image, file path or EXIF/GPS data is stored. This bounded thumbnail approach keeps the project on Spark without Cloud Storage or a billing upgrade. Profile documents are private: payment/member profile sharing must be designed with the group's membership rules by the other members, without opening the private users collection.
 
 Step 2 fixtures are retained only for isolated legacy tests/screenshot tours through explicit `AppState()` construction. Production uses `AppState.authenticated(...)` and never seeds sample groups or accounts. Existing local group/expense operations are not represented as Firestore integration. Firebase-backed groups, invitations, expenses and repayments are still pending. OCR is deferred.
 
@@ -45,7 +46,7 @@ flutter analyze
 flutter test
 ```
 
-73 unit/widget tests cover existing behavior and the new account/profile flow. The profile tests include null/malformed optional JSON, registration name, restored session, failed/duplicate login requests, loading/retry, failed-save recovery, snapshot updates, stale profile isolation after logout, UID-specific local previews and persisted dark theme. Widget tests check real-account UI errors, removal of protected routes and cancelled/invalid profile edits.
+85 unit/widget tests cover existing behavior and the new account/profile flow. The profile tests include null/malformed optional JSON, registration name, restored session, failed/duplicate login requests, loading/retry, failed-save recovery, snapshot updates, stale profile isolation after logout, UID-specific local previews and persisted dark theme. Widget tests check real-account UI errors, removal of protected routes, cancelled/invalid profile edits and gallery preview/cancel/denied access/save retry/removal. Photo processing tests check bounded image dimensions, metadata removal, malformed/oversized input, JSON round-trip and Android recovery isolation.
 
 To test against the actual Firebase project, create a private JSON file **outside the repository** with `STEP3_TEST_EMAIL` and `STEP3_TEST_PASSWORD`. Use a new disposable email for the first test. Never add that file to Git.
 
@@ -55,6 +56,8 @@ flutter drive --keep-app-running --driver=test_driver/integration_test.dart --ta
 ```
 
 Run these in order, closing the application without uninstalling it between runs. `--keep-app-running` is required: the default Flutter drive cleanup uninstalls the app and removes its preferences, which would invalidate a restart-persistence test. The first creates a real test account, updates its Firestore profile and theme, and leaves it signed in. The second starts a new native process, verifies restored session/profile/theme, signs out and verifies a real wrong-password failure. Screenshots are saved under ignored `screenshots/`.
+
+Gallery verification uses `integration_test/profile_gallery_test.dart` with the same private test-account file. Seed only the synthetic `test/fixtures/profile_avatar.png` into the simulator gallery, run with `--keep-app-running`, and select that fixture in the real system picker when `GALLERY_PICKER_WAITING` is printed. The test checks that preview does not write to Firestore, saving writes a valid thumbnail, closing discards a removal draft, and confirmed removal clears the stored photo. The system picker is outside Flutter's widget tree, so fixture selection requires a human or native UI automation. Never use personal photo-library content in these tests.
 
 The historical Step 2 tour is `integration_test/app_flow_test.dart` and intentionally uses fixture data; it does not verify Firebase.
 

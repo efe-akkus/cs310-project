@@ -32,6 +32,7 @@ class GroupMembersView extends StatelessWidget {
               leading: Avatar(
                 m.value,
                 url: app.profiles[m.key]?['photo'] ?? '',
+                photoBase64: app.profiles[m.key]?['photoBase64'] ?? '',
               ),
               title: Text(m.value),
               subtitle: Text(

@@ -1,6 +1,8 @@
 import 'dart:async';
 import 'package:flutter/foundation.dart';
 import '../models/user_profile.dart';
+import '../models/profile_photo.dart';
+import '../services/profile_photo_picker.dart';
 import '../services/account_service.dart';
 import '../services/firebase_account_service.dart' show accountError;
 
@@ -8,6 +10,7 @@ import '../services/firebase_account_service.dart' show accountError;
 class AccountState extends ChangeNotifier {
   final AuthService auth;
   final ProfileRepository repository;
+  final ProfilePhotoPicker photoPicker;
   StreamSubscription<AuthIdentity?>? _authSubscription;
   StreamSubscription<UserProfile?>? _profileSubscription;
   AuthIdentity? user;
@@ -19,7 +22,11 @@ class AccountState extends ChangeNotifier {
   int _generation = 0;
   bool _disposed = false;
 
-  AccountState({required this.auth, required this.repository}) {
+  AccountState({
+    required this.auth,
+    required this.repository,
+    ProfilePhotoPicker? photoPicker,
+  }) : photoPicker = photoPicker ?? DeviceProfilePhotoPicker() {
     _authSubscription = auth.authChanges().listen(
       _sessionChanged,
       onError: (Object error) {
@@ -135,7 +142,12 @@ class AccountState extends ChangeNotifier {
     }
   }
 
-  Future<bool> updateProfile(String name, String iban, String photo) async {
+  Future<bool> updateProfile(
+    String name,
+    String iban,
+    String photo, {
+    String? photoBase64,
+  }) async {
     final current = profile;
     if (savingProfile || current == null || current.uid != user?.uid) {
       return false;
@@ -145,8 +157,20 @@ class AccountState extends ChangeNotifier {
       _notify();
       return false;
     }
+    if (photoBase64 != null &&
+        photoBase64.isNotEmpty &&
+        ProfilePhoto.decode(photoBase64) == null) {
+      saveError = 'This photo is invalid or too large. Choose another photo.';
+      _notify();
+      return false;
+    }
     final generation = _generation;
-    final updated = current.edit(name: name, iban: iban, photo: photo);
+    final updated = current.edit(
+      name: name,
+      iban: iban,
+      photo: photo,
+      photoBase64: photoBase64,
+    );
     savingProfile = true;
     saveError = null;
     _notify();

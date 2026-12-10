@@ -133,3 +133,12 @@ Ekranlar üç üyeye sonraki inceleme/düzenleme için paylaştırıldı: Efe gi
 - Emir'in gruplar/davet/üyelik ve Yunus'un masraf/bakiye/ödeme veri bağlantıları bu çalışmanın dışında. Gerçek oturumlara Step 2 örnek grupları yüklenmez.
 - Kişisel profil yalnızca sahibi tarafından okunur/güncellenir. Grup üyelerine isim/fotoğraf/IBAN gösterimi, grup üyelik kurallarıyla ayrıca tasarlanacak.
 - Oturum değişiminde korunan rota geçmişi temizlenir; başarısız profil yükleme/kaydetme tekrar denenebilir. Fotoğraf için opsiyonel HTTPS URL yaklaşımı korunur; OCR ertelendi.
+
+
+## 10 Aralık 2026 - Galeriden profil fotoğrafı
+
+- Kullanıcı galeri seçimini istedi ve faturalandırma açmadan küçük profil resmi yaklaşımını seçti.
+- Sistem galerisinden seçilen resim önce yerel önizlemede gösterilir; yalnızca profil kaydetme onayıyla Firestore'a yazılır.
+- 256x256 JPEG, en fazla 48 KiB; `photoBase64` alanı en fazla 65.536 karakter. Orijinal dosya, cihaz yolu ve EXIF/GPS metadata saklanmaz. Firebase Storage/Blaze eklenmedi.
+- Galeriyi iptal etmek veya paneli kaydetmeden kapatmak eski fotoğrafı korur. Fotoğraf kaldırma da profil onayıyla kalıcı olur. Eski HTTPS fotoğrafları görüntülenebilir; URL yazma alanı kaldırıldı.
+- Fotoğraf aynı private `users/{uid}` kaydında; başka kullanıcı erişimi açılmadı. Android'de yarım kalan seçim yalnızca başlatan hesaba geri getirilebilir.

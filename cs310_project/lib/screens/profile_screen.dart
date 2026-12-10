@@ -1,4 +1,7 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
+import '../services/profile_photo_picker.dart';
+import '../models/profile_photo.dart';
 import 'package:provider/provider.dart';
 import '../state/account_state.dart';
 import '../state/app_state.dart';
@@ -29,7 +32,12 @@ class ProfileScreen extends StatelessWidget {
           ],
           if (app.storageError != null) Text(app.storageError!),
           Center(
-            child: Avatar(profile.fullName, url: profile.photoUrl, radius: 46),
+            child: Avatar(
+              profile.fullName,
+              url: profile.photoUrl,
+              photoBase64: profile.photoBase64,
+              radius: 46,
+            ),
           ),
           const SizedBox(height: 20),
           Text(
@@ -145,17 +153,78 @@ class EditProfileSheet extends StatefulWidget {
 
 class _EditProfileSheetState extends State<EditProfileSheet> {
   final form = GlobalKey<FormState>();
-  late TextEditingController name, iban, photo;
-  bool initialized = false;
+  late TextEditingController name, iban;
+  late ProfilePhotoPicker picker;
+  String photoUrl = '', photoBase64 = '';
+  String? selectionError;
+  bool initialized = false, picking = false;
+  int selectionRevision = 0;
+
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
     if (!initialized) {
-      final p = AppScope.of(context).typedProfile;
-      name = TextEditingController(text: p.fullName);
-      iban = TextEditingController(text: p.iban);
-      photo = TextEditingController(text: p.photoUrl);
+      final profile = AppScope.of(context).typedProfile;
+      name = TextEditingController(text: profile.fullName);
+      iban = TextEditingController(text: profile.iban);
+      photoUrl = profile.photoUrl;
+      photoBase64 = profile.photoBase64;
+      picker =
+          context.read<AccountState?>()?.photoPicker ??
+          DeviceProfilePhotoPicker();
       initialized = true;
+      unawaited(recoverSelection());
+    }
+  }
+
+  Future<void> recoverSelection() async {
+    final uid = AppScope.read(context).userId;
+    final revision = selectionRevision;
+    try {
+      final recovered = await picker.recover(uid);
+      if (!mounted ||
+          AppScope.read(context).userId != uid ||
+          recovered == null ||
+          revision != selectionRevision) {
+        return;
+      }
+      setState(() {
+        photoBase64 = recovered.base64;
+        photoUrl = '';
+      });
+    } catch (error) {
+      if (mounted) setState(() => selectionError = photoError(error));
+    }
+  }
+
+  Future<void> choosePhoto() async {
+    if (picking) return;
+    selectionRevision++;
+    final uid = AppScope.read(context).userId;
+    setState(() {
+      picking = true;
+      selectionError = null;
+    });
+    try {
+      final chosen = await picker.pick(uid);
+      if (!mounted || AppScope.read(context).userId != uid || chosen == null) {
+        return;
+      }
+      if (ProfilePhoto.decode(chosen.base64) == null) {
+        setState(
+          () => selectionError =
+              'This photo is invalid or too large. Choose another photo.',
+        );
+        return;
+      }
+      setState(() {
+        photoBase64 = chosen.base64;
+        photoUrl = '';
+      });
+    } catch (error) {
+      if (mounted) setState(() => selectionError = photoError(error));
+    } finally {
+      if (mounted) setState(() => picking = false);
     }
   }
 
@@ -163,7 +232,6 @@ class _EditProfileSheetState extends State<EditProfileSheet> {
   void dispose() {
     name.dispose();
     iban.dispose();
-    photo.dispose();
     super.dispose();
   }
 
@@ -172,11 +240,61 @@ class _EditProfileSheetState extends State<EditProfileSheet> {
     final app = AppScope.of(context);
     final account = context.watch<AccountState?>();
     final saving = account?.savingProfile ?? false;
+    final blocked = saving || picking;
     return SheetBody(
       title: 'Edit profile',
       children: [
-        Center(child: Avatar(name.text, url: photo.text, radius: 36)),
-        const SizedBox(height: 20),
+        Center(
+          child: Avatar(
+            name.text,
+            url: photoUrl,
+            photoBase64: photoBase64,
+            radius: 44,
+          ),
+        ),
+        const SizedBox(height: 16),
+        OutlinedButton.icon(
+          key: const ValueKey('choose-profile-photo'),
+          onPressed: blocked ? null : choosePhoto,
+          icon: picking
+              ? const SizedBox(
+                  width: 18,
+                  height: 18,
+                  child: CircularProgressIndicator(strokeWidth: 2),
+                )
+              : const Icon(Icons.photo_library_outlined),
+          label: Text(picking ? 'Preparing photo…' : 'Choose from gallery'),
+        ),
+        if (photoUrl.isNotEmpty || photoBase64.isNotEmpty)
+          TextButton.icon(
+            key: const ValueKey('remove-profile-photo'),
+            onPressed: blocked
+                ? null
+                : () => setState(() {
+                    selectionRevision++;
+                    photoUrl = '';
+                    photoBase64 = '';
+                    selectionError = null;
+                  }),
+            icon: const Icon(Icons.delete_outline),
+            label: const Text('Remove photo'),
+          ),
+        const Text(
+          'Optional. Your photo will be saved when you save your profile.',
+          textAlign: TextAlign.center,
+          style: TextStyle(fontSize: 12),
+        ),
+        const SizedBox(height: 16),
+        if (selectionError != null) ...[
+          Semantics(
+            liveRegion: true,
+            child: Text(
+              selectionError!,
+              style: TextStyle(color: Theme.of(context).colorScheme.error),
+            ),
+          ),
+          const SizedBox(height: 12),
+        ],
         if (account?.saveError != null) ...[
           Semantics(
             liveRegion: true,
@@ -195,46 +313,18 @@ class _EditProfileSheetState extends State<EditProfileSheet> {
             children: [
               TextFormField(
                 controller: name,
-                enabled: !saving,
+                enabled: !blocked,
                 decoration: const InputDecoration(labelText: 'Full name'),
                 validator: (v) => (v?.trim().length ?? 0) > 60
                     ? 'Use at most 60 characters.'
                     : requiredText(v),
                 maxLength: 60,
+                onChanged: (_) => setState(() {}),
               ),
               const SizedBox(height: 16),
               TextFormField(
-                controller: photo,
-                enabled: !saving,
-                keyboardType: TextInputType.url,
-                decoration: InputDecoration(
-                  labelText: 'Photo URL · optional',
-                  hintText: 'https://...',
-                  suffixIcon: IconButton(
-                    tooltip: 'Remove photo',
-                    onPressed: saving
-                        ? null
-                        : () => setState(() => photo.clear()),
-                    icon: const Icon(Icons.close),
-                  ),
-                ),
-                validator: (v) {
-                  if (v == null || v.trim().isEmpty) return null;
-                  final u = Uri.tryParse(v.trim());
-                  return u != null && u.scheme == 'https' && u.host.isNotEmpty
-                      ? null
-                      : 'Use a full https image URL, or leave blank.';
-                },
-              ),
-              const SizedBox(height: 8),
-              TextButton(
-                onPressed: saving ? null : () => setState(() {}),
-                child: const Text('Preview photo'),
-              ),
-              const SizedBox(height: 8),
-              TextFormField(
                 controller: iban,
-                enabled: !saving,
+                enabled: !blocked,
                 decoration: const InputDecoration(labelText: 'IBAN · optional'),
                 textCapitalization: TextCapitalization.characters,
                 validator: ibanError,
@@ -243,34 +333,38 @@ class _EditProfileSheetState extends State<EditProfileSheet> {
           ),
         ),
         const SizedBox(height: 12),
-        Text(
-          account == null
-              ? 'Your IBAN is shown to fellow group members in payment details. Leave it blank or remove it at any time.'
-              : 'Your IBAN is optional. Leave it blank or remove it at any time.',
+        const Text(
+          'Your IBAN is optional. Leave it blank or remove it at any time.',
         ),
         const SizedBox(height: 24),
         PrimaryAction(
           saving ? 'Saving…' : 'Save profile',
-          onPressed: saving
+          onPressed: blocked
               ? null
               : () async {
                   if (!form.currentState!.validate()) return;
                   if (!await confirm(
                     context,
                     'Save profile changes?',
-                    'Update your name and optional payment/photo details?',
+                    'Update your name and optional photo/payment details?',
                     action: 'Save profile',
                   )) {
                     return;
                   }
                   if (!context.mounted) return;
                   if (account == null) {
-                    app.updateProfile(name.text, iban.text, photo.text);
+                    app.updateProfile(
+                      name.text,
+                      iban.text,
+                      photoUrl,
+                      photoBase64: photoBase64,
+                    );
                   } else {
                     final saved = await account.updateProfile(
                       name.text,
                       iban.text,
-                      photo.text,
+                      photoUrl,
+                      photoBase64: photoBase64,
                     );
                     if (!saved) return;
                   }

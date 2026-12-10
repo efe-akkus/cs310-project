@@ -28,8 +28,9 @@ Firebase project: `splitmate-cs310-group31`. Required public Android/iOS client 
 - Real email/password registration, login and sign-out; common authentication errors and duplicate-request prevention.
 - Firebase auth-state restoration and a session-specific Navigator that removes protected routes on sign-out.
 - Typed `UserProfile` model with null-safe JSON conversion.
-- Private profile at `users/{Firebase UID}`: full name, email, optional HTTPS photo URL and IBAN.
+- Private profile at `users/{Firebase UID}`: full name, email, optional gallery photo and IBAN.
 - Profile creation, live reads, confirmed updates, loading/error feedback and retry.
+- Gallery photo selection, preview, save and removal. Photos become 256x256 JPEG thumbnails (maximum 48 KiB), stored privately in Firestore on the existing Spark plan; originals are not stored and Firebase Storage/billing is not enabled.
 - Provider-managed account/profile state; shared theme with device persistence.
 - UID-scoped profile rules; other profiles and collection listing are denied.
 
@@ -41,7 +42,7 @@ flutter analyze
 flutter test
 ```
 
-The 73 unit/widget tests cover the existing group/expense UI plus account restoration, registration, authentication failures, profile updates/retry, stale-request isolation, protected navigation, profile validation and theme/account isolation. Native Firebase integration tests are documented in the app README and use credentials supplied outside the repository.
+The 85 unit/widget tests cover the existing group/expense UI plus account restoration, registration, authentication failures, profile updates/retry, stale-request isolation, protected navigation, profile validation and theme/account isolation. Native Firebase integration tests are documented in the app README and use credentials supplied outside the repository.
 
 ## Team and scope
 

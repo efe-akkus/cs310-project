@@ -1,3 +1,5 @@
+import 'package:cs310_project/models/profile_photo.dart';
+import 'package:cs310_project/services/profile_photo_picker.dart';
 import 'dart:async';
 import 'package:cs310_project/models/user_profile.dart';
 import 'package:cs310_project/services/account_service.dart';
@@ -88,4 +90,22 @@ Future<void> settleAccount() async {
   for (var i = 0; i < 8; i++) {
     await Future<void>.delayed(Duration.zero);
   }
+}
+
+class FakeProfilePhotoPicker implements ProfilePhotoPicker {
+  ProfilePhoto? selected, recovered;
+  Object? failure;
+  Completer<ProfilePhoto?>? pending, recovery;
+  int picks = 0;
+  @override
+  Future<ProfilePhoto?> pick(String uid) async {
+    picks++;
+    if (pending != null) return pending!.future;
+    if (failure != null) throw failure!;
+    return selected;
+  }
+
+  @override
+  Future<ProfilePhoto?> recover(String uid) async =>
+      recovery == null ? recovered : recovery!.future;
 }

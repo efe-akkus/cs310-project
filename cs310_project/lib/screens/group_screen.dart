@@ -175,6 +175,7 @@ class _GroupScreenState extends State<GroupScreen> {
             leading: Avatar(
               member.value,
               url: app.profiles[member.key]?['photo'] ?? '',
+              photoBase64: app.profiles[member.key]?['photoBase64'] ?? '',
             ),
             title: Text(member.value),
             subtitle: Text(member.key == app.userId ? 'You' : 'Member'),

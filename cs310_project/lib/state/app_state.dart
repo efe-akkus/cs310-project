@@ -46,6 +46,7 @@ class AppState extends ChangeNotifier {
         fullName: profile['name'] ?? '',
         iban: profile['iban'] ?? '',
         photoUrl: profile['photo'] ?? '',
+        photoBase64: profile['photoBase64'] ?? '',
       );
 
   /// Adapter for the existing group screens until their Firestore work lands.
@@ -78,6 +79,7 @@ class AppState extends ChangeNotifier {
         'name': value.fullName,
         'iban': value.iban,
         'photo': value.photoUrl,
+        'photoBase64': value.photoBase64,
       };
       for (final group in myGroups) {
         group.members[userId] = value.fullName;
@@ -312,7 +314,12 @@ class AppState extends ChangeNotifier {
     save();
   }
 
-  void updateProfile(String name, String iban, String photo) {
+  void updateProfile(
+    String name,
+    String iban,
+    String photo, {
+    String? photoBase64,
+  }) {
     if (!previewData) {
       throw StateError('Use AccountState to save the Firestore profile.');
     }
@@ -320,6 +327,7 @@ class AppState extends ChangeNotifier {
       'name': name.trim(),
       'iban': iban.replaceAll(' ', '').toUpperCase(),
       'photo': photo.trim(),
+      'photoBase64': ?photoBase64,
     });
     for (final g in myGroups) {
       g.members[userId] = name.trim();

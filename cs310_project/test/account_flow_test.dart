@@ -21,7 +21,11 @@ void main() {
   Future<void> launch(WidgetTester tester, {bool signedIn = true}) async {
     auth = FakeAuthService(signedIn ? user : null);
     repository = FakeProfileRepository();
-    account = AccountState(auth: auth, repository: repository);
+    account = AccountState(
+      auth: auth,
+      repository: repository,
+      photoPicker: FakeProfilePhotoPicker(),
+    );
     app = AppState.authenticated(null);
     addTearDown(() async {
       await tester.pumpWidget(const SizedBox());
