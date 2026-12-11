@@ -48,7 +48,7 @@ class _ExpenseFormState extends State<ExpenseForm> {
       () => peopleError = people.isEmpty ? 'Select at least one person.' : null,
     );
     if (!valid || people.isEmpty) return;
-    final app = AppScope.of(context);
+    final app = AppScope.read(context);
     final cents = parseMoney(amount.text)!;
     if (!await confirm(
       context,
