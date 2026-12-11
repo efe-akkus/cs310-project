@@ -6,6 +6,7 @@ import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'firebase_options.dart';
 import 'services/firebase_account_service.dart';
+import 'services/firestore_group_repository.dart';
 import 'state/account_state.dart';
 import 'state/app_state.dart';
 import 'theme/app_theme.dart';
@@ -31,7 +32,10 @@ Future<void> main() async {
       auth: FirebaseAuthService(FirebaseAuth.instance),
       repository: FirestoreProfileRepository(FirebaseFirestore.instance),
     );
-    final app = AppState.authenticated(preferences);
+    final app = AppState.authenticated(
+      preferences,
+      groupRepository: FirestoreGroupRepository(FirebaseFirestore.instance),
+    );
     if (preferences == null) {
       app.storageError =
           'Appearance preferences cannot be saved on this device.';

@@ -14,6 +14,8 @@ class _CreateGroupScreenState extends State<CreateGroupScreen> {
   final form = GlobalKey<FormState>();
   final name = TextEditingController();
   String currency = 'TRY';
+  // True while the group is being saved, so it cannot be sent twice.
+  bool busy = false;
   @override
   void dispose() {
     name.dispose();
@@ -21,6 +23,7 @@ class _CreateGroupScreenState extends State<CreateGroupScreen> {
   }
 
   Future<void> create() async {
+    if (busy) return;
     if (!form.currentState!.validate()) return;
     final ok = await confirm(
       context,
@@ -29,8 +32,10 @@ class _CreateGroupScreenState extends State<CreateGroupScreen> {
       action: 'Create group',
     );
     if (!ok || !mounted) return;
+    setState(() => busy = true);
     try {
-      final g = AppScope.read(context).createGroup(name.text, currency);
+      final g = await AppScope.read(context).createGroup(name.text, currency);
+      if (!mounted) return;
       // Open the new group and show its invite code right away.
       Navigator.pushReplacement(
         context,
@@ -39,7 +44,10 @@ class _CreateGroupScreenState extends State<CreateGroupScreen> {
         ),
       );
     } on StateError catch (e) {
-      toast(context, e.message);
+      // The form keeps what was typed, so the user can try again.
+      if (mounted) toast(context, e.message);
+    } finally {
+      if (mounted) setState(() => busy = false);
     }
   }
 
@@ -96,7 +104,10 @@ class _CreateGroupScreenState extends State<CreateGroupScreen> {
             'Invite your friends with a code after creating the group.',
           ),
           const SizedBox(height: 24),
-          PrimaryAction('Create group', onPressed: create),
+          PrimaryAction(
+            busy ? 'Creating group…' : 'Create group',
+            onPressed: busy ? null : create,
+          ),
         ],
       ),
     );

@@ -45,10 +45,10 @@ Widget membersPage(AppState app) => Scaffold(
 
 void main() {
   group('Creating a group (state)', () {
-    test('new group has a trimmed name, the currency and the owner', () {
+    test('new group has a trimmed name, the currency and the owner', () async {
       final app = AppState();
       app.signIn(emirId);
-      final g = app.createGroup('  Dorm 4B  ', 'EUR');
+      final g = await app.createGroup('  Dorm 4B  ', 'EUR');
       expect(g.name, 'Dorm 4B');
       expect(g.currency, 'EUR');
       expect(g.owner, emirId);
@@ -56,11 +56,11 @@ void main() {
       expect(app.myGroups.contains(g), true);
     });
 
-    test('empty group name is not accepted', () {
+    test('empty group name is not accepted', () async {
       final app = AppState();
       app.signIn(emirId);
       final before = app.groups.length;
-      expect(() => app.createGroup('   ', 'TRY'), throwsStateError);
+      await expectLater(app.createGroup('   ', 'TRY'), throwsStateError);
       expect(app.groups.length, before);
     });
   });
@@ -80,11 +80,11 @@ void main() {
       expect(used.length, AppState.inviteCodeChars.length);
     });
 
-    test('every new group gets a different code', () {
+    test('every new group gets a different code', () async {
       final app = AppState();
       app.signIn(emirId);
       for (int i = 0; i < 200; i++) {
-        app.createGroup('Group $i', 'TRY');
+        await app.createGroup('Group $i', 'TRY');
       }
       final codes = app.groups.map((g) => g.code).toSet();
       expect(codes.length, app.groups.length);
@@ -97,15 +97,15 @@ void main() {
       expect(app.findCode('TRIP-0000'), null);
     });
 
-    test('only the owner can reset; old code stops, members stay', () {
+    test('only the owner can reset; old code stops, members stay', () async {
       final app = AppState();
       final trip = app.findCode('TRIP-7K2M')!; // Efe is the owner
       app.signIn(yunusId);
-      expect(() => app.resetInviteCode(trip), throwsStateError);
+      await expectLater(app.resetInviteCode(trip), throwsStateError);
       expect(trip.code, 'TRIP-7K2M');
 
       app.signIn(efeId);
-      app.resetInviteCode(trip);
+      await app.resetInviteCode(trip);
       expect(trip.code, isNot('TRIP-7K2M'));
       expect(app.findCode('TRIP-7K2M'), null);
       expect(app.findCode(trip.code), trip);
@@ -134,7 +134,7 @@ void main() {
         final first = AppState(prefs);
         first.signIn(efeId);
         final trip = first.findCode('TRIP-7K2M')!;
-        first.resetInviteCode(trip);
+        await first.resetInviteCode(trip);
         final newCode = trip.code;
         first.signIn(ayseId, fullName: 'Ayşe Yılmaz');
         first.join(first.findCode(newCode)!);
@@ -155,11 +155,11 @@ void main() {
   group('Order of my groups (state)', () {
     test(
       'favorites first, then names A-Z (upper/lower case does not matter)',
-      () {
+      () async {
         final app = AppState();
         app.signIn(emirId);
-        app.createGroup('apartment', 'TRY');
-        final zoo = app.createGroup('Zoo day', 'TRY');
+        await app.createGroup('apartment', 'TRY');
+        final zoo = await app.createGroup('Zoo day', 'TRY');
         expect(app.myGroups.map((g) => g.name).toList(), [
           'apartment',
           'Flatmates',
@@ -247,7 +247,7 @@ void main() {
       await tester.tap(find.text('Preview group'));
       await tester.pumpAndSettle();
       expect(
-        find.text('Code not found on this preview device.'),
+        find.text('Code not found. Check it or ask the owner for a new code.'),
         findsOneWidget,
       );
       expect(find.widgetWithText(FilledButton, 'Join group'), findsNothing);
@@ -398,7 +398,7 @@ void main() {
     ) async {
       final app = AppState();
       app.signIn(ayseId, fullName: 'Ayşe Yılmaz');
-      final g = app.createGroup('Erasmus', 'EUR');
+      final g = await app.createGroup('Erasmus', 'EUR');
       await openScreen(
         tester,
         app,
@@ -414,7 +414,7 @@ void main() {
     testWidgets('a new group says "1 member", not "1 members"', (tester) async {
       final app = AppState();
       app.signIn(ayseId, fullName: 'Ayşe Yılmaz');
-      app.createGroup('Erasmus', 'EUR');
+      await app.createGroup('Erasmus', 'EUR');
       await openScreen(tester, app, const GroupsScreen());
       expect(find.textContaining('1 member · EUR'), findsOneWidget);
       expect(find.textContaining('1 members'), findsNothing);

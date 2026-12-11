@@ -1,10 +1,13 @@
+import 'dart:async';
 import 'dart:convert';
-import 'dart:math';
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:provider/provider.dart';
 import '../models/user_profile.dart';
 import '../models/ledger.dart';
+import '../models/group_data.dart';
+import '../services/group_service.dart';
+import '../services/firestore_group_repository.dart' show groupErrorMessage;
 
 const efeId = 'efe.akkus@sabanciuniv.edu';
 const emirId = 'emir@example.com';
@@ -13,6 +16,16 @@ const yunusId = 'yunus@example.com';
 class AppState extends ChangeNotifier {
   final SharedPreferences? preferences;
   final bool previewData;
+
+  /// Firestore groups. Null in the Step 2 preview, where groups stay on the device.
+  final GroupRepository? groupRepository;
+  StreamSubscription<List<GroupData>>? _groupSubscription;
+  // The last Firestore copy of each of my groups, by group id.
+  final Map<String, GroupData> _cloudGroups = {};
+  // Groups where my name/photo/IBAN is being saved right now.
+  final Set<String> _savingMyInfo = {};
+  bool groupsLoading = false;
+  String? groupError;
   UserProfile? _accountProfile;
   String userId = efeId;
   bool signedIn = false;
@@ -25,14 +38,15 @@ class AppState extends ChangeNotifier {
   };
   List<ExpenseGroup> groups = [];
   Set<String> favorites = {};
-  AppState([this.preferences]) : previewData = true {
+  AppState([this.preferences]) : previewData = true, groupRepository = null {
     _seed();
     _restore();
   }
 
   /// Production sessions start empty. Group/expense cloud integration belongs
   /// to the other members; no Step 2 sample records are shown to real users.
-  AppState.authenticated(this.preferences) : previewData = false {
+  AppState.authenticated(this.preferences, {this.groupRepository})
+    : previewData = false {
     userId = '';
     profiles.clear();
     dark = preferences?.getBool('splitmate.theme.dark') ?? false;
@@ -71,6 +85,8 @@ class AppState extends ChangeNotifier {
           storageError = 'Local group preview could not be restored.';
         }
       }
+      // Start (or after sign-out, stop) the Firestore group list.
+      _listenToGroups();
     }
     signedIn = identity != null;
     _accountProfile = value;
@@ -84,6 +100,8 @@ class AppState extends ChangeNotifier {
       for (final group in myGroups) {
         group.members[userId] = value.fullName;
       }
+      // Copy a changed name/photo/IBAN into my Firestore groups too.
+      _shareMyInfo();
     }
     notifyListeners();
   }
@@ -256,42 +274,56 @@ class AppState extends ChangeNotifier {
     save();
   }
 
-  // Letters and digits for invite codes. I, O, 0 and 1 are left out
-  // because they are easy to mix up when someone types the code.
-  static const inviteCodeChars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  // ---------- Groups, joining and invite codes ----------
 
+  // Letters for invite codes. The list is in models/group_data.dart.
+  static const inviteCodeChars = inviteCodeLetters;
+
+  // A code for the Step 2 preview, unique among the groups on this device.
+  // Firestore groups get their code from the repository instead.
   String inviteCode() {
-    final random = Random.secure();
     String code;
     do {
-      code = 'SM-';
-      for (int i = 0; i < 6; i++) {
-        // nextInt(length) gives 0..31, so every character can be picked.
-        code += inviteCodeChars[random.nextInt(inviteCodeChars.length)];
-      }
+      code = randomInviteCode();
       // Two groups must never share a code, so try again if it is taken.
     } while (findCode(code) != null);
     return code;
   }
 
-  ExpenseGroup createGroup(String name, String currency) {
+  Future<ExpenseGroup> createGroup(String name, String currency) async {
     // The form already checks this, but the state should not allow it either.
     if (name.trim().isEmpty) {
       throw StateError('Enter a group name.');
     }
-    final g = ExpenseGroup(
-      id: newId(),
-      name: name.trim(),
-      currency: currency,
-      owner: userId,
-      code: inviteCode(),
-      members: {userId: this.name},
-    );
-    groups.add(g);
-    save();
-    return g;
+    final repository = groupRepository;
+    if (repository == null) {
+      // Step 2 preview: the group stays on this device.
+      final g = ExpenseGroup(
+        id: newId(),
+        name: name.trim(),
+        currency: currency,
+        owner: userId,
+        code: inviteCode(),
+        members: {userId: this.name},
+      );
+      groups.add(g);
+      save();
+      return g;
+    }
+    try {
+      final data = await repository.createGroup(
+        uid: userId,
+        name: name.trim(),
+        currency: currency,
+        me: _myInfo(),
+      );
+      return _addCloudGroup(data);
+    } catch (error) {
+      throw StateError(groupErrorMessage(error));
+    }
   }
 
+  // Step 2 preview only: searches the groups on this device.
   ExpenseGroup? findCode(String code) {
     for (final g in groups) {
       if (g.code == code.trim().toUpperCase()) return g;
@@ -299,19 +331,210 @@ class AppState extends ChangeNotifier {
     return null;
   }
 
+  // Step 2 preview only: joins a group on this device.
   void join(ExpenseGroup group) {
     group.members[userId] = name;
     save();
   }
 
+  /// Looks up an invite code. Returns null if no group uses it.
+  Future<GroupInvite?> findInvite(String code) async {
+    final repository = groupRepository;
+    if (repository == null) {
+      final g = findCode(code);
+      if (g == null) return null;
+      return GroupInvite(
+        code: g.code,
+        groupId: g.id,
+        groupName: g.name,
+        ownerName: g.members[g.owner] ?? '',
+        currency: g.currency,
+        memberCount: g.members.length,
+      );
+    }
+    try {
+      return await repository.findInvite(code);
+    } catch (error) {
+      throw StateError(groupErrorMessage(error));
+    }
+  }
+
+  bool isMemberOf(String groupId) {
+    final g = _findGroup(groupId);
+    return g != null && g.members.containsKey(userId);
+  }
+
+  /// Joins the group of the invite and returns it.
+  /// A member who uses the code again only gets the group back.
+  Future<ExpenseGroup> joinWithInvite(GroupInvite invite) async {
+    final existing = _findGroup(invite.groupId);
+    if (existing != null && existing.members.containsKey(userId)) {
+      return existing;
+    }
+    final repository = groupRepository;
+    if (repository == null) {
+      if (existing == null) throw StateError('Code not found.');
+      join(existing);
+      return existing;
+    }
+    try {
+      final data = await repository.joinGroup(invite, userId, _myInfo());
+      return _addCloudGroup(data);
+    } catch (error) {
+      throw StateError(groupErrorMessage(error));
+    }
+  }
+
   // Only the owner can reset the code. The old code stops working,
   // but people who already joined stay in the group.
-  void resetInviteCode(ExpenseGroup group) {
+  Future<void> resetInviteCode(ExpenseGroup group) async {
     if (group.owner != userId) {
       throw StateError('Only the group owner can reset the invite code.');
     }
-    group.code = inviteCode();
+    final repository = groupRepository;
+    if (repository == null) {
+      group.code = inviteCode();
+      save();
+      return;
+    }
+    try {
+      group.code = await repository.resetInviteCode(group.id, name);
+      save();
+    } catch (error) {
+      throw StateError(groupErrorMessage(error));
+    }
+  }
+
+  void retryGroups() {
+    _listenToGroups();
+    notifyListeners();
+  }
+
+  // Starts listening to the Firestore groups of the signed-in account.
+  // After sign-out the user id is empty, so it only stops the old one.
+  void _listenToGroups() {
+    _groupSubscription?.cancel();
+    _groupSubscription = null;
+    _cloudGroups.clear();
+    groupError = null;
+    groupsLoading = false;
+    final repository = groupRepository;
+    if (repository == null || userId.isEmpty) return;
+    groupsLoading = true;
+    final uid = userId;
+    _groupSubscription = repository
+        .watchMyGroups(uid)
+        .listen(
+          (list) {
+            // Ignore late events of an account that already signed out.
+            if (uid == userId) _groupsChanged(list);
+          },
+          onError: (Object error) {
+            if (uid != userId) return;
+            groupsLoading = false;
+            groupError = groupErrorMessage(error);
+            notifyListeners();
+          },
+        );
+  }
+
+  // A new list from Firestore. The ExpenseGroup objects are updated in
+  // place, so open screens show the change right away and the expenses
+  // kept on this device are not lost.
+  void _groupsChanged(List<GroupData> list) {
+    final updated = <ExpenseGroup>[];
+    _cloudGroups.clear();
+    for (final data in list) {
+      _cloudGroups[data.id] = data;
+      updated.add(_applyGroupData(data));
+    }
+    groups = updated;
+    groupsLoading = false;
+    groupError = null;
+    _shareMyInfo();
+    save(); // keeps a copy on the device and updates the screens
+  }
+
+  // A group I just created or joined, without waiting for the list.
+  ExpenseGroup _addCloudGroup(GroupData data) {
+    _cloudGroups[data.id] = data;
+    final group = _applyGroupData(data);
+    if (!groups.contains(group)) groups.add(group);
     save();
+    return group;
+  }
+
+  // Copies one Firestore group into the ExpenseGroup the screens use.
+  ExpenseGroup _applyGroupData(GroupData data) {
+    var group = _findGroup(data.id);
+    group ??= ExpenseGroup(
+      id: data.id,
+      name: data.name,
+      currency: data.currency,
+      owner: data.ownerId,
+      code: data.inviteCode,
+      members: {},
+    );
+    group.code = data.inviteCode;
+    group.members.clear();
+    for (final entry in data.members.entries) {
+      group.members[entry.key] = entry.value.name;
+      // Other members' photo and IBAN, for avatars and payments.
+      // My own profile comes from the account, not from the group.
+      if (entry.key != userId) {
+        profiles[entry.key] = {
+          'name': entry.value.name,
+          'iban': entry.value.iban,
+          'photo': '',
+          'photoBase64': entry.value.photoBase64,
+        };
+      }
+    }
+    return group;
+  }
+
+  ExpenseGroup? _findGroup(String id) {
+    for (final g in groups) {
+      if (g.id == id) return g;
+    }
+    return null;
+  }
+
+  // My name, photo and IBAN, as the other members see them.
+  MemberInfo _myInfo() => MemberInfo(
+    name: name,
+    photoBase64: profile['photoBase64'] ?? '',
+    iban: profile['iban'] ?? '',
+  );
+
+  // After a profile change, copy my new info into every group I am in.
+  // Only groups that still have an old copy are written.
+  void _shareMyInfo() {
+    if (groupRepository == null || name.isEmpty) return;
+    final me = _myInfo();
+    for (final data in _cloudGroups.values) {
+      final saved = data.members[userId];
+      if (saved == null || saved.sameProfile(me)) continue;
+      if (_savingMyInfo.contains(data.id)) continue;
+      _saveMyInfo(data.id, me);
+    }
+  }
+
+  Future<void> _saveMyInfo(String groupId, MemberInfo me) async {
+    _savingMyInfo.add(groupId);
+    try {
+      await groupRepository!.updateMyInfo(groupId, userId, me);
+    } catch (_) {
+      // Not shown to the user; it is tried again on the next change.
+    } finally {
+      _savingMyInfo.remove(groupId);
+    }
+  }
+
+  @override
+  void dispose() {
+    _groupSubscription?.cancel();
+    super.dispose();
   }
 
   void updateProfile(

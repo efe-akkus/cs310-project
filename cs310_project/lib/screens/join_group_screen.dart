@@ -1,5 +1,5 @@
 import 'package:flutter/material.dart';
-import '../models/ledger.dart';
+import '../models/group_data.dart';
 import '../state/app_state.dart';
 import '../widgets/common.dart';
 
@@ -14,17 +14,80 @@ class JoinGroupScreen extends StatefulWidget {
 class _JoinGroupScreenState extends State<JoinGroupScreen> {
   final form = GlobalKey<FormState>();
   final code = TextEditingController();
-  ExpenseGroup? found;
+  GroupInvite? found;
   String? error;
+  // True while we wait for the server, so buttons cannot be pressed twice.
+  bool busy = false;
   @override
   void dispose() {
     code.dispose();
     super.dispose();
   }
 
+  Future<void> preview() async {
+    if (busy) return;
+    if (!form.currentState!.validate()) return;
+    setState(() {
+      busy = true;
+      found = null;
+      error = null;
+    });
+    try {
+      final invite = await AppScope.read(context).findInvite(code.text);
+      if (!mounted) return;
+      setState(() {
+        found = invite;
+        error = invite == null
+            ? 'Code not found. Check it or ask the owner for a new code.'
+            : null;
+      });
+    } on StateError catch (e) {
+      if (mounted) setState(() => error = e.message);
+    } finally {
+      if (mounted) setState(() => busy = false);
+    }
+  }
+
+  Future<void> joinOrOpen(GroupInvite invite) async {
+    if (busy) return;
+    final app = AppScope.read(context);
+    // Members only open the group; nobody is added twice.
+    if (!app.isMemberOf(invite.groupId)) {
+      final ok = await confirm(
+        context,
+        'Join ${invite.groupName}?',
+        'You will be able to view its expense records.',
+        action: 'Join group',
+      );
+      if (!ok || !mounted) return;
+    }
+    setState(() => busy = true);
+    try {
+      final group = await app.joinWithInvite(invite);
+      if (!mounted) return;
+      Navigator.pushReplacement(
+        context,
+        MaterialPageRoute<void>(builder: (_) => GroupScreen(group: group)),
+      );
+    } on StateError catch (e) {
+      if (mounted) setState(() => error = e.message);
+    } finally {
+      if (mounted) setState(() => busy = false);
+    }
+  }
+
+  // "3 members · TRY" in the preview; only the currency for cloud codes,
+  // because people outside a group cannot read its member list.
+  String details(GroupInvite invite) {
+    final count = invite.memberCount;
+    if (count == null) return invite.currency;
+    return '$count ${count == 1 ? 'member' : 'members'} · ${invite.currency}';
+  }
+
   @override
   Widget build(BuildContext context) {
     final app = AppScope.of(context);
+    final invite = found;
     return Scaffold(
       appBar: AppBar(title: const Text('Join group')),
       body: PageBody(
@@ -40,7 +103,7 @@ class _JoinGroupScreenState extends State<JoinGroupScreen> {
               textCapitalization: TextCapitalization.characters,
               decoration: InputDecoration(
                 labelText: 'Invite code',
-                hintText: 'TRIP-7K2M',
+                hintText: app.previewData ? 'TRIP-7K2M' : 'SM-K7P2QX',
                 errorText: error,
               ),
               validator: requiredText,
@@ -52,61 +115,38 @@ class _JoinGroupScreenState extends State<JoinGroupScreen> {
           ),
           const SizedBox(height: 16),
           OutlinedButton(
-            onPressed: () {
-              if (!form.currentState!.validate()) return;
-              setState(() {
-                found = app.findCode(code.text);
-                error = found == null
-                    ? 'Code not found on this preview device.'
-                    : null;
-              });
-            },
-            child: const Text('Preview group'),
+            onPressed: busy ? null : preview,
+            child: Text(
+              busy && invite == null ? 'Please wait…' : 'Preview group',
+            ),
           ),
-          if (found != null) ...[
+          if (invite != null) ...[
             const SizedBox(height: 24),
             Card(
               child: ListTile(
                 leading: const Icon(Icons.group_outlined),
-                title: Text(found!.name),
+                title: Text(invite.groupName),
                 subtitle: Text(
-                  'Owner: ${found!.members[found!.owner]}\n'
-                  '${found!.members.length} ${found!.members.length == 1 ? 'member' : 'members'} · ${found!.currency}',
+                  'Owner: ${invite.ownerName}\n${details(invite)}',
                 ),
               ),
             ),
             const SizedBox(height: 16),
             PrimaryAction(
-              found!.members.containsKey(app.userId)
+              busy
+                  ? 'Please wait…'
+                  : app.isMemberOf(invite.groupId)
                   ? 'Open group'
                   : 'Join group',
-              onPressed: () async {
-                final g = found!;
-                if (!g.members.containsKey(app.userId)) {
-                  if (!await confirm(
-                    context,
-                    'Join ${g.name}?',
-                    'You will be able to view its expense records.',
-                    action: 'Join group',
-                  )) {
-                    return;
-                  }
-                  if (!context.mounted) return;
-                  app.join(g);
-                }
-                Navigator.pushReplacement(
-                  context,
-                  MaterialPageRoute<void>(
-                    builder: (_) => GroupScreen(group: g),
-                  ),
-                );
-              },
+              onPressed: busy ? null : () => joinOrOpen(invite),
             ),
           ],
           const SizedBox(height: 24),
-          const Text(
-            'Preview code: TRIP-7K2M. Codes work with data on this device only until Firebase integration.',
-            style: TextStyle(fontSize: 12),
+          Text(
+            app.previewData
+                ? 'Preview code: TRIP-7K2M. Codes work with data on this device only until Firebase integration.'
+                : 'A group can have up to $maxGroupMembers members. You can be in as many groups as you like.',
+            style: const TextStyle(fontSize: 12),
           ),
         ],
       ),

@@ -30,7 +30,137 @@ service cloud.firestore {
         && request.resource.data.createdAt == resource.data.createdAt;
       allow delete: if false;
     }
-    // Group/expense rules will be added with the other members' repositories.
+    // ---------- Groups, members and invite codes ----------
+
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    // Invite codes look like SM-ABC234. I, O, 0 and 1 are never used.
+    function validCode(code) {
+      return code is string && code.matches('SM-[A-HJ-NP-Z2-9]{6}');
+    }
+
+    // The name, photo and IBAN a member shares with the group,
+    // plus the invite code they joined with.
+    function validMember(info) {
+      return info is map
+        && info.keys().hasAll(['name', 'photoBase64', 'iban', 'joinCode'])
+        && info.keys().hasOnly(['name', 'photoBase64', 'iban', 'joinCode'])
+        && info.name is string && info.name.size() > 0 && info.name.size() <= 60
+        && info.photoBase64 is string && info.photoBase64.size() <= 65536
+        && info.iban is string && info.iban.size() <= 34
+        && validCode(info.joinCode);
+    }
+
+    // Every group document must look like this after a write.
+    // At most 12 members, so the photos fit in one document (1 MB limit).
+    function validGroup(d) {
+      return d.keys().hasAll(['name', 'currency', 'ownerId', 'inviteCode', 'memberIds', 'members', 'createdAt', 'updatedAt'])
+        && d.keys().hasOnly(['name', 'currency', 'ownerId', 'inviteCode', 'memberIds', 'members', 'createdAt', 'updatedAt'])
+        && d.name is string && d.name.size() > 0 && d.name.size() <= 40
+        && d.currency in ['TRY', 'EUR', 'USD', 'GBP']
+        && validCode(d.inviteCode)
+        && d.memberIds is list && d.memberIds.size() >= 1 && d.memberIds.size() <= 12
+        && d.members is map && d.members.size() == d.memberIds.size()
+        && d.members.keys().hasOnly(d.memberIds)
+        && d.ownerId in d.memberIds
+        && d.createdAt is timestamp && d.updatedAt == request.time;
+    }
+
+    match /groups/{groupId} {
+      function changedFields() {
+        return request.resource.data.diff(resource.data).affectedKeys();
+      }
+
+      function changedMembers() {
+        return request.resource.data.members.diff(resource.data.members).affectedKeys();
+      }
+
+      // A new person adds only themself and must know the current code.
+      // After a reset the old code does not match, so it cannot be used.
+      function joinsWithCode() {
+        let uid = request.auth.uid;
+        return !(uid in resource.data.memberIds)
+          && changedFields().hasOnly(['memberIds', 'members', 'updatedAt'])
+          && request.resource.data.memberIds == resource.data.memberIds.concat([uid])
+          && changedMembers().hasOnly([uid])
+          && validMember(request.resource.data.members[uid])
+          && request.resource.data.members[uid].joinCode == resource.data.inviteCode;
+      }
+
+      // A member changes only their own name, photo or IBAN.
+      function updatesOwnInfo() {
+        let uid = request.auth.uid;
+        return uid in resource.data.memberIds
+          && changedFields().hasOnly(['members', 'updatedAt'])
+          && changedMembers().hasOnly([uid])
+          && validMember(request.resource.data.members[uid])
+          && request.resource.data.members[uid].joinCode == resource.data.members[uid].joinCode;
+      }
+
+      // Only the owner makes a new code. The new invite document
+      // must be created in the same transaction.
+      function ownerResetsCode() {
+        return request.auth.uid == resource.data.ownerId
+          && changedFields().hasOnly(['inviteCode', 'updatedAt'])
+          && getAfter(/databases/$(database)/documents/inviteCodes/$(request.resource.data.inviteCode)).data.groupId == groupId;
+      }
+
+      // Only members can read a group or list their own groups.
+      allow get, list: if signedIn() && request.auth.uid in resource.data.memberIds;
+
+      // The creator is the owner and the only member at the start.
+      // The invite code document is created in the same transaction.
+      allow create: if signedIn()
+        && validGroup(request.resource.data)
+        && request.resource.data.ownerId == request.auth.uid
+        && request.resource.data.memberIds == [request.auth.uid]
+        && validMember(request.resource.data.members[request.auth.uid])
+        && request.resource.data.members[request.auth.uid].joinCode == request.resource.data.inviteCode
+        && request.resource.data.createdAt == request.time
+        && getAfter(/databases/$(database)/documents/inviteCodes/$(request.resource.data.inviteCode)).data.groupId == groupId;
+
+      allow update: if signedIn()
+        && validGroup(request.resource.data)
+        && (joinsWithCode() || updatesOwnInfo() || ownerResetsCode());
+
+      allow delete: if false;
+    }
+
+    match /inviteCodes/{code} {
+      // Checked against the group as it will be after the transaction.
+      function validInvite() {
+        let d = request.resource.data;
+        let group = getAfter(/databases/$(database)/documents/groups/$(d.groupId)).data;
+        return d.keys().hasAll(['groupId', 'groupName', 'ownerName', 'currency', 'createdAt'])
+          && d.keys().hasOnly(['groupId', 'groupName', 'ownerName', 'currency', 'createdAt'])
+          && d.groupId is string
+          && group.ownerId == request.auth.uid
+          && group.inviteCode == code
+          && d.groupName == group.name
+          && d.currency == group.currency
+          && d.ownerName is string && d.ownerName.size() > 0 && d.ownerName.size() <= 60
+          && d.createdAt == request.time;
+      }
+
+      // You must know the code to read it. Nobody can list all codes.
+      allow get: if signedIn();
+      allow list: if false;
+
+      // Only the owner, and only for the group's current code.
+      allow create: if signedIn() && validCode(code) && validInvite();
+
+      // A code is never changed or given to another group.
+      allow update: if false;
+
+      // The owner deletes the old code while making a new one.
+      allow delete: if signedIn()
+        && get(/databases/$(database)/documents/groups/$(resource.data.groupId)).data.ownerId == request.auth.uid
+        && getAfter(/databases/$(database)/documents/groups/$(resource.data.groupId)).data.inviteCode != code;
+    }
+
+    // Expense rules will be added with Yunus's repository.
     match /{document=**} {
       allow read, write: if false;
     }

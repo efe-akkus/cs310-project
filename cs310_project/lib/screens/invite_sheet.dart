@@ -15,6 +15,8 @@ class _InviteSheetState extends State<InviteSheet> {
   // A SnackBar opens behind this bottom sheet, so the user cannot see it.
   // That is why the result of copy/reset is shown inside the sheet.
   String? message;
+  // True while the new code is being saved.
+  bool busy = false;
 
   Future<void> copyCode() async {
     await Clipboard.setData(ClipboardData(text: widget.group.code));
@@ -23,6 +25,7 @@ class _InviteSheetState extends State<InviteSheet> {
   }
 
   Future<void> resetCode() async {
+    if (busy) return;
     final ok = await confirm(
       context,
       'Reset invite code?',
@@ -30,13 +33,20 @@ class _InviteSheetState extends State<InviteSheet> {
       action: 'Reset code',
     );
     if (!ok || !mounted) return;
+    setState(() {
+      busy = true;
+      message = null;
+    });
     try {
-      AppScope.read(context).resetInviteCode(widget.group);
+      await AppScope.read(context).resetInviteCode(widget.group);
+      if (!mounted) return;
       setState(
         () => message = 'New code created. The old code no longer works.',
       );
     } on StateError catch (e) {
-      setState(() => message = e.message);
+      if (mounted) setState(() => message = e.message);
+    } finally {
+      if (mounted) setState(() => busy = false);
     }
   }
 
@@ -90,12 +100,14 @@ class _InviteSheetState extends State<InviteSheet> {
           ),
         const SizedBox(height: 12),
         TextButton(
-          onPressed: resetCode,
-          child: const Text('Reset invite code'),
+          onPressed: busy ? null : resetCode,
+          child: Text(busy ? 'Making a new code…' : 'Reset invite code'),
         ),
-        const Text(
-          'Preview: invites work between accounts on this device.',
-          style: TextStyle(fontSize: 12),
+        Text(
+          app.previewData
+              ? 'Preview: invites work between accounts on this device.'
+              : 'Anyone with this code can join until you reset it.',
+          style: const TextStyle(fontSize: 12),
         ),
       ],
     );

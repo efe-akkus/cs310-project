@@ -60,7 +60,23 @@ class GroupsScreen extends StatelessWidget {
                 style: TextStyle(color: Theme.of(context).colorScheme.error),
               ),
             ),
-          if (app.myGroups.isEmpty)
+          if (app.groupError != null) ...[
+            Text(
+              app.groupError!,
+              style: TextStyle(color: Theme.of(context).colorScheme.error),
+            ),
+            TextButton(
+              onPressed: app.retryGroups,
+              child: const Text('Try again'),
+            ),
+          ],
+          // The first list from Firestore is on its way.
+          if (app.groupsLoading && app.myGroups.isEmpty)
+            const Padding(
+              padding: EdgeInsets.symmetric(vertical: 24),
+              child: Center(child: CircularProgressIndicator()),
+            )
+          else if (app.myGroups.isEmpty && app.groupError == null)
             const EmptyState(
               'Start with your people',
               'Create a group or use an invite code to join one.',
@@ -131,7 +147,9 @@ class GroupsScreen extends StatelessWidget {
           Text(
             app.previewData
                 ? 'Preview data is saved on this device. Accounts and cross-device sharing will connect in Step 3.'
-                : 'Group previews currently stay on this device.',
+                : app.groupRepository == null
+                ? 'Group previews currently stay on this device.'
+                : 'Your groups are saved to your account and update live for every member.',
             style: TextStyle(fontSize: 12),
           ),
         ],
