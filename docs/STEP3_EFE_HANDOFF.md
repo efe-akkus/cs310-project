@@ -66,3 +66,7 @@ To set up a different project: register matching Android/iOS apps, update the th
 The team chose the bounded Firestore thumbnail option to retain Spark. The photo is private under the same owner-only profile rules. New rules enforce type, JPEG Base64 prefix, size and mutual exclusion with the legacy URL. The picker requests a single selected image without requesting full metadata; no camera permission is added. Tests use only synthetic imagery.
 
 Gallery verification passed on the iOS simulator using the actual system picker: preview left Firestore unchanged, confirmed save wrote the thumbnail, closing discarded a removal draft, and confirmed removal cleared it. The final suite passed all 85 unit/widget tests and analysis reported no issues. iOS simulator and Android debug builds passed; Android gallery behavior has not been exercised on a device. Live Firestore checks allowed the owner’s bounded photo, rejected oversized/invalid/conflicting photo data and anonymous/other-user reads, then restored the synthetic test profile.
+
+## Password recovery - 16 December 2026
+
+Efe added the login **Forgot password?** flow using Firebase Authentication password reset emails. Provider owns pending/error state; the screen prefills the login email, validates it, prevents duplicate requests, preserves input for retry and returns to login after a neutral completion message. No session or Firestore profile is created. Six new unit/widget tests cover the Firebase adapter and reset flow. Real email delivery and the hosted link completion remain a manual inbox check.

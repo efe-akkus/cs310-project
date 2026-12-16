@@ -18,6 +18,8 @@ class AccountState extends ChangeNotifier {
   bool restoringSession = true, profileLoading = false;
   bool busy = false, savingProfile = false;
   String? authError, profileError, saveError;
+  bool resettingPassword = false;
+  String? resetError;
   String? _registrationName;
   int _generation = 0;
   bool _disposed = false;
@@ -99,7 +101,7 @@ class AccountState extends ChangeNotifier {
       _authenticate(() => auth.signIn(email, password));
 
   Future<bool> register(String name, String email, String password) async {
-    if (busy) return false;
+    if (busy || resettingPassword) return false;
     _registrationName = name.trim();
     final result = await _authenticate(() => auth.register(email, password));
     if (!result) _registrationName = null;
@@ -107,7 +109,7 @@ class AccountState extends ChangeNotifier {
   }
 
   Future<bool> _authenticate(Future<void> Function() operation) async {
-    if (busy) return false;
+    if (busy || resettingPassword) return false;
     busy = true;
     authError = null;
     _notify();
@@ -123,8 +125,31 @@ class AccountState extends ChangeNotifier {
     }
   }
 
+  Future<bool> sendPasswordReset(String email) async {
+    if (_disposed || busy || resettingPassword) return false;
+    resetError = null;
+    final address = email.trim();
+    if (!RegExp(r'^[^\s@]+@[^\s@]+\.[^\s@]+$').hasMatch(address)) {
+      resetError = 'Enter a valid email address.';
+      _notify();
+      return false;
+    }
+    resettingPassword = true;
+    _notify();
+    try {
+      await auth.sendPasswordReset(address);
+      return !_disposed;
+    } catch (error) {
+      if (!_disposed) resetError = accountError(error);
+      return false;
+    } finally {
+      resettingPassword = false;
+      _notify();
+    }
+  }
+
   Future<bool> signOut() async {
-    if (busy) return false;
+    if (busy || resettingPassword) return false;
     busy = true;
     authError = null;
     _notify();

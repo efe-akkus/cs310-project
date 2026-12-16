@@ -26,6 +26,7 @@ Firebase project: `splitmate-cs310-group31`. Required public Android/iOS client 
 ## Efe's implemented features
 
 - Real email/password registration, login and sign-out; common authentication errors and duplicate-request prevention.
+- Password recovery from the login screen: Firebase reset link requests, email validation, pending state, retry on failure and a neutral completion message.
 - Firebase auth-state restoration and a session-specific Navigator that removes protected routes on sign-out.
 - Typed `UserProfile` model with null-safe JSON conversion.
 - Private profile at `users/{Firebase UID}`: full name, email, optional gallery photo and IBAN.
@@ -42,7 +43,7 @@ flutter analyze
 flutter test
 ```
 
-The 85 unit/widget tests cover the existing group/expense UI plus account restoration, registration, authentication failures, profile updates/retry, stale-request isolation, protected navigation, profile validation and theme/account isolation. Native Firebase integration tests are documented in the app README and use credentials supplied outside the repository.
+The 94 unit/widget tests cover the existing group/expense UI plus account restoration, registration, authentication failures, profile updates/retry, stale-request isolation, protected navigation, profile validation and theme/account isolation. Native Firebase integration tests are documented in the app README and use credentials supplied outside the repository.
 
 ## Team and scope
 

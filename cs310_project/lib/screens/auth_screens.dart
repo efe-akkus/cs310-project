@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'password_reset_screen.dart';
 import 'package:provider/provider.dart';
 import '../state/account_state.dart';
 import '../state/app_state.dart';
@@ -66,7 +67,8 @@ class _AuthScreenState extends State<AuthScreen> {
   @override
   Widget build(BuildContext context) {
     final account = context.watch<AccountState?>();
-    final busy = account?.busy ?? false;
+    final busy =
+        (account?.busy ?? false) || (account?.resettingPassword ?? false);
     return PopScope(
       canPop: !busy,
       child: Scaffold(
@@ -174,6 +176,19 @@ class _AuthScreenState extends State<AuthScreen> {
                 ),
               ),
               const SizedBox(height: 12),
+              if (!widget.register && account != null)
+                TextButton(
+                  onPressed: busy
+                      ? null
+                      : () => Navigator.push(
+                          context,
+                          MaterialPageRoute<void>(
+                            builder: (_) =>
+                                PasswordResetScreen(initialEmail: email.text),
+                          ),
+                        ),
+                  child: const Text('Forgot password?'),
+                ),
               if (!widget.register)
                 TextButton(
                   onPressed: busy

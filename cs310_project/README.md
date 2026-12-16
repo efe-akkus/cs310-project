@@ -46,7 +46,7 @@ flutter analyze
 flutter test
 ```
 
-85 unit/widget tests cover existing behavior and the new account/profile flow. The profile tests include null/malformed optional JSON, registration name, restored session, failed/duplicate login requests, loading/retry, failed-save recovery, snapshot updates, stale profile isolation after logout, UID-specific local previews and persisted dark theme. Widget tests check real-account UI errors, removal of protected routes, cancelled/invalid profile edits and gallery preview/cancel/denied access/save retry/removal. Photo processing tests check bounded image dimensions, metadata removal, malformed/oversized input, JSON round-trip and Android recovery isolation.
+94 unit/widget tests cover existing behavior and the new account/profile flow. The profile tests include null/malformed optional JSON, registration name, restored session, failed/duplicate login requests, loading/retry, failed-save recovery, snapshot updates, stale profile isolation after logout, UID-specific local previews and persisted dark theme. Widget tests check real-account UI errors, removal of protected routes, cancelled/invalid profile edits and gallery preview/cancel/denied access/save retry/removal. Photo processing tests check bounded image dimensions, metadata removal, malformed/oversized input, JSON round-trip and Android recovery isolation.
 
 To test against the actual Firebase project, create a private JSON file **outside the repository** with `STEP3_TEST_EMAIL` and `STEP3_TEST_PASSWORD`. Use a new disposable email for the first test. Never add that file to Git.
 
@@ -68,3 +68,7 @@ Roboto Regular/Bold and its Apache license are bundled under `assets/fonts/`. Th
 ## References
 
 [Firebase Flutter setup](https://firebase.google.com/docs/flutter/setup), [email/password authentication](https://firebase.google.com/docs/auth/flutter/password-auth), [Firestore rules](https://firebase.google.com/docs/firestore/security/rules-conditions), [Provider](https://pub.dev/packages/provider).
+
+## Password recovery
+
+On the real-account login screen, choose **Forgot password?**. The email entered at login is prefilled. **Send reset link** calls Firebase Authentication through `AccountState` and `FirebaseAuthService.sendPasswordReset`. Invalid email is blocked, duplicate pending requests are disabled, and failure keeps the email for retry. Successful requests show a neutral message and a return-to-login button; they do not create a session or a Firestore profile. The reset link opens Firebase’s hosted password change flow. Unit/widget tests cover the Firebase adapter, input normalization/validation, duplicate requests, network failure/retry and navigation. Actual email delivery and completing the hosted reset link still require a manual check with an inbox controlled by the tester; automated tests send no real mail.

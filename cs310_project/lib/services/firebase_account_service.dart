@@ -72,6 +72,16 @@ class FirebaseAuthService implements AuthService {
   }
 
   @override
+  Future<void> sendPasswordReset(String email) async {
+    try {
+      await auth.sendPasswordResetEmail(email: email.trim());
+    } on FirebaseAuthException catch (error) {
+      // Use the same result for unknown and existing addresses.
+      if (error.code != 'user-not-found') rethrow;
+    }
+  }
+
+  @override
   Future<void> signOut() => auth.signOut();
 }
 

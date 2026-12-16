@@ -9,7 +9,8 @@ class FakeAuthService implements AuthService {
   final changes = StreamController<AuthIdentity?>.broadcast();
   Object? failure;
   Completer<void>? operation;
-  int signInCalls = 0;
+  int signInCalls = 0, resetCalls = 0;
+  String? resetEmail;
   FakeAuthService([this.current]);
   void emit(AuthIdentity? value) {
     current = value;
@@ -37,6 +38,14 @@ class FakeAuthService implements AuthService {
   Future<void> signOut() async {
     if (failure != null) throw failure!;
     emit(null);
+  }
+
+  @override
+  Future<void> sendPasswordReset(String email) async {
+    resetCalls++;
+    resetEmail = email;
+    if (operation != null) await operation!.future;
+    if (failure != null) throw failure!;
   }
 
   Future<void> close() => changes.close();
