@@ -25,6 +25,11 @@ String initials(String name) => name
 String dateLabel(DateTime date) =>
     '${date.day.toString().padLeft(2, '0')}/${date.month.toString().padLeft(2, '0')}/${date.year}';
 
+/// A member's name. Someone who is no longer in the group still has
+/// expenses, so the screens must not crash on a missing name.
+String memberName(ExpenseGroup group, String id) =>
+    group.members[id] ?? 'Former member';
+
 class ExpenseLocation {
   final String label;
   final double latitude, longitude;
@@ -133,14 +138,24 @@ class ExpenseGroup {
   Map<String, int> get balances {
     final values = {for (final id in members.keys) id: 0};
     for (final expense in expenses) {
-      values.update(expense.payer, (v) => v + expense.cents);
+      // ifAbsent: a record of someone not in the member list must not crash
+      // the screen, and the balances must still add up to zero.
+      values.update(
+        expense.payer,
+        (v) => v + expense.cents,
+        ifAbsent: () => expense.cents,
+      );
       for (final share in expense.shares.entries) {
-        values.update(share.key, (v) => v - share.value);
+        values.update(
+          share.key,
+          (v) => v - share.value,
+          ifAbsent: () => -share.value,
+        );
       }
     }
     for (final p in settlements) {
-      values.update(p.from, (v) => v + p.cents);
-      values.update(p.to, (v) => v - p.cents);
+      values.update(p.from, (v) => v + p.cents, ifAbsent: () => p.cents);
+      values.update(p.to, (v) => v - p.cents, ifAbsent: () => -p.cents);
     }
     return values;
   }

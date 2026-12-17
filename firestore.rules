@@ -160,7 +160,85 @@ service cloud.firestore {
         && getAfter(/databases/$(database)/documents/groups/$(resource.data.groupId)).data.inviteCode != code;
     }
 
-    // Expense rules will be added with Yunus's repository.
+    // ---------- Expenses and repayments ----------
+    // Balances are not stored. The app calculates them from these records.
+
+    function groupData(groupId) {
+      return get(/databases/$(database)/documents/groups/$(groupId)).data;
+    }
+
+    function isMember(groupId) {
+      return signedIn() && request.auth.uid in groupData(groupId).memberIds;
+    }
+
+    // An optional place on the map: a name and a point on Earth.
+    function validLocation(loc) {
+      return loc == null || (loc is map
+        && loc.keys().hasAll(['label', 'lat', 'lng'])
+        && loc.keys().hasOnly(['label', 'lat', 'lng'])
+        && loc.label is string && loc.label.size() > 0 && loc.label.size() <= 70
+        && loc.lat is number && loc.lat >= -90 && loc.lat <= 90
+        && loc.lng is number && loc.lng >= -180 && loc.lng <= 180);
+    }
+
+    // Amounts are whole cents. Payer and every person in the split
+    // must be members of the group.
+    function validExpense(d, groupId) {
+      let ids = groupData(groupId).memberIds;
+      return d.keys().hasAll(['creatorId', 'description', 'payerId', 'cents', 'date', 'participantIds', 'location', 'createdAt', 'updatedAt'])
+        && d.keys().hasOnly(['creatorId', 'description', 'payerId', 'cents', 'date', 'participantIds', 'location', 'createdAt', 'updatedAt'])
+        && d.description is string && d.description.size() > 0 && d.description.size() <= 70
+        && d.cents is int && d.cents > 0 && d.cents <= 100000000000
+        && d.date is timestamp
+        && d.payerId is string && d.payerId in ids
+        && d.participantIds is list && d.participantIds.size() >= 1
+        && d.participantIds.size() <= 12
+        && ids.hasAll(d.participantIds)
+        && validLocation(d.location)
+        && d.updatedAt == request.time;
+    }
+
+    match /groups/{groupId}/expenses/{expenseId} {
+      allow get, list: if isMember(groupId);
+
+      // Members add expenses in their own name.
+      allow create: if isMember(groupId)
+        && request.resource.data.creatorId == request.auth.uid
+        && request.resource.data.createdAt == request.time
+        && validExpense(request.resource.data, groupId);
+
+      // Only the person who added it can change it. Creator and
+      // creation time stay the same.
+      allow update: if isMember(groupId)
+        && resource.data.creatorId == request.auth.uid
+        && request.resource.data.creatorId == resource.data.creatorId
+        && request.resource.data.createdAt == resource.data.createdAt
+        && validExpense(request.resource.data, groupId);
+
+      allow delete: if isMember(groupId)
+        && resource.data.creatorId == request.auth.uid;
+    }
+
+    // A repayment that was paid outside the app. It is only a record;
+    // no money moves. Records are not changed or deleted later.
+    match /groups/{groupId}/settlements/{settlementId} {
+      allow get, list: if isMember(groupId);
+
+      allow create: if isMember(groupId)
+        && request.resource.data.keys().hasAll(['fromId', 'toId', 'cents', 'createdAt'])
+        && request.resource.data.keys().hasOnly(['fromId', 'toId', 'cents', 'createdAt'])
+        && request.resource.data.fromId == request.auth.uid
+        && request.resource.data.toId is string
+        && request.resource.data.toId != request.auth.uid
+        && request.resource.data.toId in groupData(groupId).memberIds
+        && request.resource.data.cents is int
+        && request.resource.data.cents > 0
+        && request.resource.data.cents <= 100000000000
+        && request.resource.data.createdAt == request.time;
+
+      allow update, delete: if false;
+    }
+
     match /{document=**} {
       allow read, write: if false;
     }
