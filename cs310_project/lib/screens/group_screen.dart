@@ -4,6 +4,7 @@ import '../models/ledger.dart';
 import '../state/app_state.dart';
 import '../widgets/common.dart';
 import 'expense_screens.dart';
+import 'expense_map_screen.dart';
 
 import 'group_screens.dart';
 
@@ -93,6 +94,17 @@ class _GroupScreenState extends State<GroupScreen> {
           MaterialPageRoute<void>(builder: (_) => ExpenseForm(group: g)),
         ),
       ),
+      if (expensesWithPlace(g).isNotEmpty) ...[
+        const SizedBox(height: 12),
+        OutlinedButton.icon(
+          onPressed: () => Navigator.push(
+            context,
+            MaterialPageRoute<void>(builder: (_) => ExpenseMapScreen(group: g)),
+          ),
+          icon: const Icon(Icons.map_outlined),
+          label: Text('See places on map (${expensesWithPlace(g).length})'),
+        ),
+      ],
       const SectionLabel('Recent expenses'),
       if (loadError != null)
         Card(

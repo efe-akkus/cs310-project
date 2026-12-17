@@ -244,7 +244,19 @@ class ExpenseDetails extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final app = AppScope.of(context);
-    final e = expense;
+    // Always show the newest copy from the cloud. If someone else edits the
+    // expense while this sheet is open, the change appears here right away.
+    final e = currentExpense(group, expense.id);
+    if (e == null) {
+      return SheetBody(
+        title: 'Expense details',
+        children: [
+          const Text('This expense was deleted.'),
+          const SizedBox(height: 24),
+          PrimaryAction('Close', onPressed: () => Navigator.pop(context)),
+        ],
+      );
+    }
     return SheetBody(
       title: 'Expense details',
       children: [
