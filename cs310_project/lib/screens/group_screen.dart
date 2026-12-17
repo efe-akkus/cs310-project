@@ -71,6 +71,8 @@ class _GroupScreenState extends State<GroupScreen> {
   }
 
   List<Widget> _expenses(ExpenseGroup g) {
+    final app = AppScope.of(context);
+    final loadError = app.ledgerError(g.id);
     return [
       Text('Shared so far', style: Theme.of(context).textTheme.titleMedium),
       const SizedBox(height: 8),
@@ -92,7 +94,23 @@ class _GroupScreenState extends State<GroupScreen> {
         ),
       ),
       const SectionLabel('Recent expenses'),
-      if (g.expenses.isEmpty)
+      if (loadError != null)
+        Card(
+          child: ListTile(
+            leading: const Icon(Icons.cloud_off_outlined),
+            title: Text(loadError),
+            trailing: TextButton(
+              onPressed: () => AppScope.read(context).retryLedger(g.id),
+              child: const Text('Retry'),
+            ),
+          ),
+        )
+      else if (g.expenses.isEmpty && app.ledgerLoading(g.id))
+        const Padding(
+          padding: EdgeInsets.symmetric(vertical: 24),
+          child: Center(child: CircularProgressIndicator()),
+        )
+      else if (g.expenses.isEmpty)
         const EmptyState(
           'Nothing to split yet',
           'Add your first shared expense.',
@@ -129,7 +147,7 @@ class _GroupScreenState extends State<GroupScreen> {
                     ],
                   ),
                   const SizedBox(height: 8),
-                  Text('${g.members[e.payer]} paid · ${dateLabel(e.date)}'),
+                  Text('${memberName(g, e.payer)} paid · ${dateLabel(e.date)}'),
                   if (e.location != null)
                     Padding(
                       padding: const EdgeInsets.only(top: 8),
@@ -197,7 +215,7 @@ class _GroupScreenState extends State<GroupScreen> {
         Padding(
           padding: const EdgeInsets.only(bottom: 16),
           child: Text(
-            '${g.members[r.from]} → ${g.members[r.to]}\n${money(r.cents, g.currency)}',
+            '${memberName(g, r.from)} → ${memberName(g, r.to)}\n${money(r.cents, g.currency)}',
           ),
         ),
       PrimaryAction(
@@ -219,7 +237,7 @@ class _GroupScreenState extends State<GroupScreen> {
           ListTile(
             contentPadding: EdgeInsets.zero,
             leading: const Icon(Icons.check_circle_outline),
-            title: Text('${g.members[p.from]} → ${g.members[p.to]}'),
+            title: Text('${memberName(g, p.from)} → ${memberName(g, p.to)}'),
             subtitle: const Text('Recorded outside the app'),
             trailing: Text(money(p.cents, g.currency)),
           ),

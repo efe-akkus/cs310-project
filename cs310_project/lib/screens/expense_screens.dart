@@ -21,6 +21,8 @@ class _ExpenseFormState extends State<ExpenseForm> {
   late Set<String> people;
   ExpenseLocation? location;
   String? peopleError;
+  // True while the expense is being saved, so it cannot be saved twice.
+  bool saving = false;
   @override
   void initState() {
     super.initState();
@@ -43,6 +45,7 @@ class _ExpenseFormState extends State<ExpenseForm> {
   }
 
   Future<void> save() async {
+    if (saving) return;
     final valid = form.currentState!.validate();
     setState(
       () => peopleError = people.isEmpty ? 'Select at least one person.' : null,
@@ -53,14 +56,15 @@ class _ExpenseFormState extends State<ExpenseForm> {
     if (!await confirm(
       context,
       widget.expense == null ? 'Save this expense?' : 'Save changes?',
-      '${description.text.trim()} · ${money(cents, widget.group.currency)}\nPaid by ${widget.group.members[payer]}\nShared by ${people.length} ${people.length == 1 ? 'person' : 'people'}',
+      '${description.text.trim()} · ${money(cents, widget.group.currency)}\nPaid by ${memberName(widget.group, payer)}\nShared by ${people.length} ${people.length == 1 ? 'person' : 'people'}',
       action: 'Save expense',
     )) {
       return;
     }
     if (!mounted) return;
+    setState(() => saving = true);
     try {
-      app.upsertExpense(
+      await app.upsertExpense(
         widget.group,
         Expense(
           id: widget.expense?.id ?? newId(),
@@ -73,9 +77,12 @@ class _ExpenseFormState extends State<ExpenseForm> {
           location: location,
         ),
       );
+      if (!mounted) return;
       Navigator.pop(context);
       toast(context, 'Expense saved.');
     } on StateError catch (e) {
+      if (!mounted) return;
+      setState(() => saving = false);
       toast(context, e.message.toString());
     }
   }
@@ -212,7 +219,10 @@ class _ExpenseFormState extends State<ExpenseForm> {
                   ),
                 ),
                 const SizedBox(height: 24),
-                PrimaryAction('Save expense', onPressed: save),
+                PrimaryAction(
+                  saving ? 'Saving…' : 'Save expense',
+                  onPressed: saving ? null : save,
+                ),
                 const SizedBox(height: 12),
                 TextButton(
                   onPressed: () => Navigator.pop(context),
@@ -250,12 +260,12 @@ class ExpenseDetails extends StatelessWidget {
           style: Theme.of(context).textTheme.headlineMedium,
         ),
         const SizedBox(height: 12),
-        Text('${group.members[e.payer]} paid · ${dateLabel(e.date)}'),
+        Text('${memberName(group, e.payer)} paid · ${dateLabel(e.date)}'),
         const SectionLabel('Shared equally'),
         for (final share in e.shares.entries)
           ListTile(
             contentPadding: EdgeInsets.zero,
-            title: Text(group.members[share.key]!),
+            title: Text(memberName(group, share.key)),
             trailing: Text(money(share.value, group.currency)),
           ),
         if (e.location != null) ...[
@@ -291,9 +301,14 @@ class ExpenseDetails extends StatelessWidget {
                 return;
               }
               if (!context.mounted) return;
-              app.deleteExpense(group, e);
-              Navigator.pop(context);
-              toast(context, 'Expense deleted.');
+              try {
+                await app.deleteExpense(group, e);
+                if (!context.mounted) return;
+                Navigator.pop(context);
+                toast(context, 'Expense deleted.');
+              } on StateError catch (error) {
+                if (context.mounted) toast(context, error.message.toString());
+              }
             },
             child: const Text('Delete expense'),
           ),
@@ -320,6 +335,8 @@ class _PaymentSheetState extends State<PaymentSheet> {
   final form = GlobalKey<FormState>();
   final amount = TextEditingController();
   String? to;
+  // True while the payment is being saved, so it cannot be recorded twice.
+  bool saving = false;
   @override
   void dispose() {
     amount.dispose();
@@ -360,7 +377,7 @@ class _PaymentSheetState extends State<PaymentSheet> {
                       (r) => DropdownMenuItem(
                         value: r.to,
                         child: Text(
-                          g.members[r.to]!,
+                          memberName(g, r.to),
                           overflow: TextOverflow.ellipsis,
                         ),
                       ),
@@ -425,27 +442,33 @@ class _PaymentSheetState extends State<PaymentSheet> {
         ),
         const SizedBox(height: 24),
         PrimaryAction(
-          'Record payment',
-          onPressed: () async {
-            if (!form.currentState!.validate()) return;
-            final cents = parseMoney(amount.text)!;
-            if (!await confirm(
-              context,
-              'Record this payment?',
-              '${money(cents, g.currency)} to ${g.members[to]}',
-              action: 'Record payment',
-            )) {
-              return;
-            }
-            if (!context.mounted) return;
-            try {
-              app.settle(g, to!, cents);
-              Navigator.pop(context);
-              toast(context, 'Payment recorded.');
-            } on StateError catch (e) {
-              toast(context, e.message.toString());
-            }
-          },
+          saving ? 'Saving…' : 'Record payment',
+          onPressed: saving
+              ? null
+              : () async {
+                  if (!form.currentState!.validate()) return;
+                  final cents = parseMoney(amount.text)!;
+                  if (!await confirm(
+                    context,
+                    'Record this payment?',
+                    '${money(cents, g.currency)} to ${memberName(g, to!)}',
+                    action: 'Record payment',
+                  )) {
+                    return;
+                  }
+                  if (!context.mounted) return;
+                  setState(() => saving = true);
+                  try {
+                    await app.settle(g, to!, cents);
+                    if (!context.mounted) return;
+                    Navigator.pop(context);
+                    toast(context, 'Payment recorded.');
+                  } on StateError catch (e) {
+                    if (!context.mounted) return;
+                    setState(() => saving = false);
+                    toast(context, e.message.toString());
+                  }
+                },
         ),
       ],
     );

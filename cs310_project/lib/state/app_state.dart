@@ -8,6 +8,8 @@ import '../models/ledger.dart';
 import '../models/group_data.dart';
 import '../services/group_service.dart';
 import '../services/firestore_group_repository.dart' show groupErrorMessage;
+import '../services/expense_service.dart';
+import '../services/firestore_expense_repository.dart' show expenseErrorMessage;
 
 const efeId = 'efe.akkus@sabanciuniv.edu';
 const emirId = 'emir@example.com';
@@ -25,6 +27,15 @@ class AppState extends ChangeNotifier {
   // Groups where my name/photo/IBAN is being saved right now.
   final Set<String> _savingMyInfo = {};
   bool groupsLoading = false;
+
+  /// Firestore expenses and repayments. Null in the Step 2 preview.
+  final ExpenseRepository? expenseRepository;
+  // Live expense/repayment listeners, by group id.
+  final Map<String, List<StreamSubscription<Object?>>> _ledgerSubscriptions =
+      {};
+  // Groups whose expenses have not arrived yet, and load errors by group id.
+  final Set<String> _ledgerLoading = {};
+  final Map<String, String> _ledgerErrors = {};
   String? groupError;
   UserProfile? _accountProfile;
   String userId = efeId;
@@ -38,15 +49,21 @@ class AppState extends ChangeNotifier {
   };
   List<ExpenseGroup> groups = [];
   Set<String> favorites = {};
-  AppState([this.preferences]) : previewData = true, groupRepository = null {
+  AppState([this.preferences])
+    : previewData = true,
+      groupRepository = null,
+      expenseRepository = null {
     _seed();
     _restore();
   }
 
   /// Production sessions start empty. Group/expense cloud integration belongs
   /// to the other members; no Step 2 sample records are shown to real users.
-  AppState.authenticated(this.preferences, {this.groupRepository})
-    : previewData = false {
+  AppState.authenticated(
+    this.preferences, {
+    this.groupRepository,
+    this.expenseRepository,
+  }) : previewData = false {
     userId = '';
     profiles.clear();
     dark = preferences?.getBool('splitmate.theme.dark') ?? false;
@@ -415,6 +432,7 @@ class AppState extends ChangeNotifier {
   void _listenToGroups() {
     _groupSubscription?.cancel();
     _groupSubscription = null;
+    _stopLedgers();
     _cloudGroups.clear();
     groupError = null;
     groupsLoading = false;
@@ -452,6 +470,7 @@ class AppState extends ChangeNotifier {
     groupsLoading = false;
     groupError = null;
     _shareMyInfo();
+    _listenToLedgers();
     save(); // keeps a copy on the device and updates the screens
   }
 
@@ -460,6 +479,7 @@ class AppState extends ChangeNotifier {
     _cloudGroups[data.id] = data;
     final group = _applyGroupData(data);
     if (!groups.contains(group)) groups.add(group);
+    _listenToLedgers();
     save();
     return group;
   }
@@ -534,6 +554,7 @@ class AppState extends ChangeNotifier {
   @override
   void dispose() {
     _groupSubscription?.cancel();
+    _stopLedgers();
     super.dispose();
   }
 
@@ -558,7 +579,93 @@ class AppState extends ChangeNotifier {
     save();
   }
 
-  void upsertExpense(ExpenseGroup group, Expense expense) {
+  // ---------- Expenses, balances and repayments ----------
+
+  /// True until the first list of this group's expenses arrives from Firestore.
+  bool ledgerLoading(String groupId) => _ledgerLoading.contains(groupId);
+
+  /// A message when this group's expenses could not be loaded.
+  String? ledgerError(String groupId) => _ledgerErrors[groupId];
+
+  /// Tries to load the expenses of one group again after an error.
+  void retryLedger(String groupId) {
+    _stopLedger(groupId);
+    _listenToLedgers();
+    notifyListeners();
+  }
+
+  // Listens to the expenses and repayments of every cloud group I am in.
+  // Groups I am no longer in are stopped. Called whenever the group list changes.
+  void _listenToLedgers() {
+    final repository = expenseRepository;
+    if (repository == null || userId.isEmpty) return;
+    for (final id in _ledgerSubscriptions.keys.toList()) {
+      if (!_cloudGroups.containsKey(id)) _stopLedger(id);
+    }
+    final uid = userId;
+    for (final id in _cloudGroups.keys) {
+      if (_ledgerSubscriptions.containsKey(id)) continue;
+      _ledgerLoading.add(id);
+      void failed(Object error) {
+        if (uid != userId) return;
+        _ledgerLoading.remove(id);
+        _ledgerErrors[id] = expenseErrorMessage(error);
+        notifyListeners();
+      }
+
+      _ledgerSubscriptions[id] = [
+        repository.watchExpenses(id).listen((list) {
+          // Ignore late events of an account that already signed out.
+          if (uid != userId) return;
+          final group = _findGroup(id);
+          if (group == null) return;
+          group.expenses
+            ..clear()
+            ..addAll(list);
+          _ledgerLoading.remove(id);
+          _ledgerErrors.remove(id);
+          notifyListeners();
+        }, onError: failed),
+        repository.watchSettlements(id).listen((list) {
+          if (uid != userId) return;
+          final group = _findGroup(id);
+          if (group == null) return;
+          group.settlements
+            ..clear()
+            ..addAll(list);
+          notifyListeners();
+        }, onError: failed),
+      ];
+    }
+  }
+
+  void _stopLedger(String groupId) {
+    for (final s in _ledgerSubscriptions.remove(groupId) ?? const []) {
+      s.cancel();
+    }
+    _ledgerLoading.remove(groupId);
+    _ledgerErrors.remove(groupId);
+  }
+
+  void _stopLedgers() {
+    for (final id in _ledgerSubscriptions.keys.toList()) {
+      _stopLedger(id);
+    }
+  }
+
+  // Turns a Firebase error into a StateError with a short message,
+  // which the screens already show in a toast.
+  Future<void> _cloudWrite(Future<void> Function() write) async {
+    try {
+      await write();
+    } catch (error) {
+      throw StateError(expenseErrorMessage(error));
+    }
+  }
+
+  /// Adds a new expense or saves changes to one.
+  /// Wrong input throws a StateError right away, before anything is saved.
+  Future<void> upsertExpense(ExpenseGroup group, Expense expense) {
     if (!group.members.containsKey(userId)) {
       throw StateError('Join this group first.');
     }
@@ -569,34 +676,52 @@ class AppState extends ChangeNotifier {
       throw StateError('Check amount and members.');
     }
     final i = group.expenses.indexWhere((e) => e.id == expense.id);
-    if (i >= 0) {
-      if (group.expenses[i].creator != userId) {
-        throw StateError('Only the creator can edit this expense.');
-      }
-      group.expenses[i] = expense;
-    } else {
-      group.expenses.add(expense);
+    if (i >= 0 && group.expenses[i].creator != userId) {
+      throw StateError('Only the creator can edit this expense.');
     }
-    save();
+    final repository = expenseRepository;
+    if (repository == null) {
+      // Step 2 preview: the expense stays on this device.
+      i >= 0 ? group.expenses[i] = expense : group.expenses.add(expense);
+      save();
+      return Future.value();
+    }
+    return _cloudWrite(
+      () => i >= 0
+          ? repository.updateExpense(group.id, expense)
+          : repository.addExpense(group.id, expense),
+    );
   }
 
-  void deleteExpense(ExpenseGroup group, Expense expense) {
+  Future<void> deleteExpense(ExpenseGroup group, Expense expense) {
     if (expense.creator != userId) {
       throw StateError('Only the creator can delete this expense.');
     }
-    group.expenses.removeWhere((e) => e.id == expense.id);
-    save();
+    final repository = expenseRepository;
+    if (repository == null) {
+      group.expenses.removeWhere((e) => e.id == expense.id);
+      save();
+      return Future.value();
+    }
+    return _cloudWrite(() => repository.deleteExpense(group.id, expense.id));
   }
 
-  void settle(ExpenseGroup group, String to, int cents) {
+  /// Records a repayment from me to [to]. It cannot be more than I still owe.
+  Future<void> settle(ExpenseGroup group, String to, int cents) {
     final outstanding = group.repayments
         .where((r) => r.from == userId && r.to == to)
         .fold<int>(0, (s, r) => s + r.cents);
     if (cents <= 0 || cents > outstanding) {
       throw StateError('Check the remaining repayment.');
     }
-    group.settlements.add(Settlement(newId(), userId, to, cents));
-    save();
+    final settlement = Settlement(newId(), userId, to, cents);
+    final repository = expenseRepository;
+    if (repository == null) {
+      group.settlements.add(settlement);
+      save();
+      return Future.value();
+    }
+    return _cloudWrite(() => repository.addSettlement(group.id, settlement));
   }
 }
 
