@@ -49,3 +49,9 @@ Deploy from the repository root: `firebase deploy --only firestore:rules --proje
 ## Tests
 
 `test/expense_cloud_test.dart`: 12 tests with an in-memory repository (listener start/stop, add/edit/delete, creator-only checks, repayments, error messages and retry, Firestore round trip with location, broken documents, zero-sum balances).
+
+## Group map and live details
+
+- `lib/screens/expense_map_screen.dart`: **Places** screen. Every expense with a location becomes a pin on one OpenStreetMap map; the camera fits all pins. Tapping a pin or the list row below opens the expense. Opened from "See places on map (n)" on the group's expense tab, shown only when at least one expense has a place.
+- `ExpenseDetails` reads the newest copy of the expense from the live group data (`currentExpense`). Another member's edit appears while the sheet is open; a deleted expense shows "This expense was deleted." with a Close button.
+- `test/expense_map_test.dart`: 4 tests (pin selection, map list opens details, empty state, live edit/delete in an open sheet).

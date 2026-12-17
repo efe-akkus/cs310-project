@@ -30,6 +30,14 @@ String dateLabel(DateTime date) =>
 String memberName(ExpenseGroup group, String id) =>
     group.members[id] ?? 'Former member';
 
+/// The newest copy of an expense in the group, or null if it was deleted.
+Expense? currentExpense(ExpenseGroup group, String id) {
+  for (final e in group.expenses) {
+    if (e.id == id) return e;
+  }
+  return null;
+}
+
 class ExpenseLocation {
   final String label;
   final double latitude, longitude;
