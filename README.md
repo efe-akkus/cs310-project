@@ -1,12 +1,12 @@
 # SplitMate
 
-Shared group expenses and clear balances. **CS310 Group 31 - Step 3 in progress**.
+Shared group expenses and clear balances. **CS310 Group 31 - Step 3 - Data integration**.
 
 ## Current scope
 
-Efe's Step 3 work connects login, registration, logout and the personal profile to **Firebase Authentication + Cloud Firestore**, with shared state managed by **Provider**. Theme preference is stored with Shared Preferences.
+SplitMate uses **Firebase Authentication + Cloud Firestore** for real accounts, private profiles, groups, invitation codes, expenses and recorded repayments. Shared state is managed by **Provider**; theme preference is saved with **Shared Preferences**.
 
-**Group membership, invitations, expense and repayment cloud integration remain assigned to Emir and Yunus.** Those features currently retain the existing local implementation. Real accounts start with an empty group list; Step 2 sample people and groups are not loaded into production sessions. This is an individual-feature handoff, not a claim that the whole Step 3 is finished.
+Production sessions load data from Firebase through repository classes. Step 2 sample groups and people remain only in explicit preview tests. Members can create/join groups, add/edit/delete their own expenses, select expense locations, view group places on a map and record repayments. Balances are computed from expenses and repayments; no bank transfer is performed.
 
 ## Run
 
@@ -21,9 +21,15 @@ flutter run
 
 Start an Android emulator or iOS simulator first. Use **Create account** to register a real email/password account; passwords must have at least 8 characters. The old preview login no longer works in the production entry point. Test credentials for grading belong in the private SUCourse PDF, not this public repository.
 
-Firebase project: `splitmate-cs310-group31`. Required public Android/iOS client configuration is included. Email/password Authentication is enabled. Firestore's default database is in `europe-west3` (Frankfurt). See [Firebase setup and handoff](docs/STEP3_EFE_HANDOFF.md).
+Firebase project: `splitmate-cs310-group31`. Required public Android/iOS client configuration is included. Email/password Authentication is enabled. Firestore's default database is in `europe-west3` (Frankfurt). The checked-in rules include owner-only profiles, membership-scoped groups and expenses, invite code validation and creator-only expense updates/deletion. When configuring a new deployment, publish the rules from the repository root:
 
-## Efe's implemented features
+```sh
+firebase deploy --only firestore:rules --project splitmate-cs310-group31
+```
+
+This requires an authorized Firebase CLI account. Existing Android/iOS clients need no admin key. See [Firebase setup and handoff](docs/STEP3_EFE_HANDOFF.md).
+
+## Account and profile features
 
 - Real email/password registration, login and sign-out; common authentication errors and duplicate-request prevention.
 - Password recovery from the login screen: Firebase reset link requests, email validation, pending state, retry on failure and a neutral completion message.
@@ -43,7 +49,7 @@ flutter analyze
 flutter test
 ```
 
-The 94 unit/widget tests cover the existing group/expense UI plus account restoration, registration, authentication failures, profile updates/retry, stale-request isolation, protected navigation, profile validation and theme/account isolation. Native Firebase integration tests are documented in the app README and use credentials supplied outside the repository.
+The 111 unit/widget tests cover the existing group/expense UI plus account restoration, registration, authentication failures, profile updates/retry, stale-request isolation, protected navigation, profile validation and theme/account isolation. Cloud expense and map tests also cover listener lifecycles, CRUD, malformed documents, balances and location-linked details. Native Firebase integration tests are documented in the app README and use credentials supplied outside the repository.
 
 ## Team and scope
 
@@ -53,12 +59,13 @@ The 94 unit/widget tests cover the existing group/expense UI plus account restor
 | Emir Keskin | 31020 | Groups, creation/joining, membership and invitations |
 | Yunus Emre Yolal | 31294 | Expenses, balances, repayments and map-linked expense data |
 
-Step 3 coordinator: to be confirmed by the team. Every member must implement a data-connected feature and commit through their own account. Step 3 deadline: **18 December 2026, 23:59 (Europe/Istanbul)**.
+Step 3 coordinator: **Emir Keskin (31020)**. Every member must implement a data-connected feature and commit through their own account. Step 3 deadline: **18 December 2026, 23:59 (Europe/Istanbul)**.
 
 ## Documentation
 
 - [Detailed app instructions](cs310_project/README.md)
 - [Efe's Step 3 architecture and teammate handoff](docs/STEP3_EFE_HANDOFF.md)
+- [Yunus's cloud expense and map handoff](docs/STEP3_YUNUS_HANDOFF.md)
 - [Design decisions](TASARIM_KARARLARI.md)
 - [Submitted Step 2.1 wireframes](docs/CS310_Group31_Step2.1.pdf)
 - [Historical Step 2.2 checklist](docs/STEP2_2_SUBMISSION.md)

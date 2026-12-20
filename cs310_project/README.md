@@ -1,6 +1,6 @@
-# SplitMate - Step 3 account/profile integration
+# SplitMate - Step 3 data integration
 
-CS310 Group 31. This update implements Efe's authentication, profile and theme features. Group/expense cloud integration remains with the other members.
+CS310 Group 31. Firebase-backed accounts/profiles (Efe), groups/invitations/membership (Emir), and expenses/repayments/maps (Yunus). Step 3 coordinator: Emir Keskin (31020).
 
 ## Run
 
@@ -21,7 +21,7 @@ Register through **Create account**, then log in with that email/password. Passw
 - Default Firestore database: `europe-west3` (Frankfurt).
 - iOS bundle ID: `com.example.cs310Project`; Android package: `com.example.cs310_project`.
 - `lib/firebase_options.dart`, `ios/Runner/GoogleService-Info.plist` and `android/app/google-services.json` contain public client configuration, not admin credentials.
-- Root `firestore.rules` grants each signed-in user get/create/update of their own profile, validates fields, denies collection listing and other users' access. Group/expense rules are intentionally not provided by this update.
+- Root `firestore.rules` validates private UID profiles, membership-scoped group/expense access, invite-based joining and creator-only expense changes. Publish the current rules with `firebase deploy --only firestore:rules --project splitmate-cs310-group31` from the repository root using an authorized Firebase CLI account.
 
 No Firebase service account or private key is needed to run the client. Keep test-account passwords and administrative credentials out of this public repository. See [setup and handoff](../docs/STEP3_EFE_HANDOFF.md) to deploy to a different project or add group services.
 
@@ -32,12 +32,15 @@ No Firebase service account or private key is needed to run the client. Keep tes
 - `lib/services/firebase_account_service.dart`: Firebase Auth and Firestore adapters; friendly error mapping.
 - `lib/services/profile_photo_picker.dart`: system gallery, bounded JPEG conversion in an isolate, cancellation/permission errors and UID-bound Android lost-selection recovery when the editor reopens.
 - `lib/state/account_state.dart`: Provider state for session, profile, async operations and retry.
-- `lib/state/app_state.dart`: Provider-compatible bridge for the existing UI and persisted theme. Remaining group/expense previews are stored per UID and never shared between accounts.
+- `lib/state/app_state.dart`: Provider state for group/expense/settlement streams, computed balances, errors/retry and persisted theme. Listeners are cancelled on sign-out.
+- `lib/services/firestore_group_repository.dart`: live group queries, transactional creation/joining, invite code reset and shared member information.
+- `lib/services/firestore_expense_repository.dart`: expense CRUD and repayment writes, live streams, typed conversion and 15-second write timeout.
+- `lib/screens/expense_map_screen.dart`: map pins from saved expense locations and live details.
 - `lib/main.dart`: Firebase initialization, session restoration, account gate and Navigator replacement on session changes. Initialization failures show retry, never a simulated successful login.
 
-Own screens use typed profiles. Firebase calls stay in services. Profiles contain `uid`, `email`, `fullName`, `photoUrl`, `photoBase64`, `iban`, `createdAt`, `updatedAt`; document IDs are Firebase UIDs. Profile names propagate through shared state. Photo input uses the system gallery picker. The chosen image is orientation-corrected, center-cropped to 256x256, re-encoded as a JPEG of at most 48 KiB and stripped of original metadata. It is saved as a bounded `photoBase64` string (at most 65,536 characters) only after the profile confirmation. Cancelling selection or closing the editor keeps the stored photo. Remove photo clears the thumbnail when the profile is saved. Existing HTTPS `photoUrl` values remain display-compatible, but the URL entry field is removed. No original image, file path or EXIF/GPS data is stored. This bounded thumbnail approach keeps the project on Spark without Cloud Storage or a billing upgrade. Profile documents are private: payment/member profile sharing must be designed with the group's membership rules by the other members, without opening the private users collection.
+Own screens use typed profiles. Firebase calls stay in services. Profiles contain `uid`, `email`, `fullName`, `photoUrl`, `photoBase64`, `iban`, `createdAt`, `updatedAt`; document IDs are Firebase UIDs. Profile names propagate through shared state. Photo input uses the system gallery picker. The chosen image is orientation-corrected, center-cropped to 256x256, re-encoded as a JPEG of at most 48 KiB and stripped of original metadata. It is saved as a bounded `photoBase64` string (at most 65,536 characters) only after the profile confirmation. Cancelling selection or closing the editor keeps the stored photo. Remove photo clears the thumbnail when the profile is saved. Existing HTTPS `photoUrl` values remain display-compatible, but the URL entry field is removed. No original image, file path or EXIF/GPS data is stored. This bounded thumbnail approach keeps the project on Spark without Cloud Storage or a billing upgrade. Profile documents are private. Each group contains a membership-scoped projection of member name, thumbnail and optional IBAN; private profiles are not opened to all users.
 
-Step 2 fixtures are retained only for isolated legacy tests/screenshot tours through explicit `AppState()` construction. Production uses `AppState.authenticated(...)` and never seeds sample groups or accounts. Existing local group/expense operations are not represented as Firestore integration. Firebase-backed groups, invitations, expenses and repayments are still pending. OCR is deferred.
+Step 2 fixtures are retained only for isolated legacy tests/screenshot tours through explicit `AppState()` construction. Production uses `AppState.authenticated(...)` and never seeds sample groups or accounts. Production uses the Firestore group and expense repositories; preview fixtures are not injected into signed-in sessions. OCR is deferred.
 
 ## Verification
 
@@ -46,7 +49,7 @@ flutter analyze
 flutter test
 ```
 
-94 unit/widget tests cover existing behavior and the new account/profile flow. The profile tests include null/malformed optional JSON, registration name, restored session, failed/duplicate login requests, loading/retry, failed-save recovery, snapshot updates, stale profile isolation after logout, UID-specific local previews and persisted dark theme. Widget tests check real-account UI errors, removal of protected routes, cancelled/invalid profile edits and gallery preview/cancel/denied access/save retry/removal. Photo processing tests check bounded image dimensions, metadata removal, malformed/oversized input, JSON round-trip and Android recovery isolation.
+111 unit/widget tests cover existing behavior and the new account/profile flow. The profile tests include null/malformed optional JSON, registration name, restored session, failed/duplicate login requests, loading/retry, failed-save recovery, snapshot updates, stale profile isolation after logout, UID-specific local previews and persisted dark theme. Widget tests check real-account UI errors, removal of protected routes, cancelled/invalid profile edits and gallery preview/cancel/denied access/save retry/removal. Photo processing tests check bounded image dimensions, metadata removal, malformed/oversized input, JSON round-trip and Android recovery isolation.
 
 To test against the actual Firebase project, create a private JSON file **outside the repository** with `STEP3_TEST_EMAIL` and `STEP3_TEST_PASSWORD`. Use a new disposable email for the first test. Never add that file to Git.
 
