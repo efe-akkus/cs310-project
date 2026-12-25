@@ -1,9 +1,15 @@
 // Tests for the group part of SplitMate:
 // my groups list, creating a group, joining with a code, members and invites.
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:cs310_project/models/group_data.dart';
+import 'package:cs310_project/models/ledger.dart';
+import 'package:cs310_project/models/user_profile.dart';
+import 'package:cs310_project/services/expense_service.dart';
+import 'package:cs310_project/services/group_service.dart';
 import 'package:cs310_project/state/app_state.dart';
 import 'package:cs310_project/screens/group_screens.dart';
 import 'package:cs310_project/screens/group_members_view.dart';
@@ -41,6 +47,62 @@ Widget membersPage(AppState app) => Scaffold(
   body: ListView(
     children: [GroupMembersView(group: app.findCode('TRIP-7K2M')!)],
   ),
+);
+
+// Works like the cloud, but each answer comes when the test wants it.
+class SlowGroups implements GroupRepository {
+  final groups = StreamController<List<GroupData>>.broadcast();
+  final invite = Completer<GroupInvite?>();
+  final savedNames = <String>[];
+  final saves = <Completer<void>>[];
+
+  @override
+  Stream<List<GroupData>> watchMyGroups(String uid) => groups.stream;
+
+  @override
+  Future<GroupInvite?> findInvite(String code) => invite.future;
+
+  @override
+  Future<void> updateMyInfo(String groupId, String uid, MemberInfo me) {
+    savedNames.add(me.name);
+    final save = Completer<void>();
+    saves.add(save);
+    return save.future;
+  }
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+class SlowExpenses implements ExpenseRepository {
+  final expenses = StreamController<List<Expense>>.broadcast();
+
+  @override
+  Stream<List<Expense>> watchExpenses(String groupId) => expenses.stream;
+
+  @override
+  Stream<List<Settlement>> watchSettlements(String groupId) =>
+      const Stream.empty();
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+// Changes the name in the profile, like saving the profile screen.
+void setName(AppState app, String name) {
+  app.applyAccount(
+    const AuthIdentity(uid: 'ayse'),
+    UserProfile(uid: 'ayse', email: ayseId, fullName: name),
+  );
+}
+
+const cloudGroup = GroupData(
+  id: 'g1',
+  name: 'Erasmus',
+  currency: 'EUR',
+  ownerId: 'ayse',
+  inviteCode: 'SM-ABCDEF',
+  members: {'ayse': MemberInfo(name: 'Ayşe')},
 );
 
 void main() {
@@ -171,6 +233,22 @@ void main() {
       },
     );
 
+    test('Turkish letters are sorted next to the similar letter', () async {
+      final app = AppState();
+      app.signIn(ayseId, fullName: 'Ayşe Yılmaz');
+      for (final name in ['Zoo', 'Şile', 'İzmir', 'Dinner', 'Çeşme', 'Tatil']) {
+        await app.createGroup(name, 'TRY');
+      }
+      expect(app.myGroups.map((g) => g.name).toList(), [
+        'Çeşme',
+        'Dinner',
+        'İzmir',
+        'Şile',
+        'Tatil',
+        'Zoo',
+      ]);
+    });
+
     test('a favorite belongs to one user only', () {
       final app = AppState();
       app.signIn(efeId);
@@ -179,6 +257,35 @@ void main() {
       app.signIn(yunusId);
       expect(app.isFavorite('trip'), false);
       expect(app.myGroups.first.name, 'Flatmates');
+    });
+  });
+
+  group('My info in the groups', () {
+    late SlowGroups cloud;
+    late AppState app;
+
+    setUp(() async {
+      cloud = SlowGroups();
+      app = AppState.authenticated(null, groupRepository: cloud);
+      setName(app, 'Ayşe');
+      cloud.groups.add([cloudGroup]);
+      await pumpEventQueue();
+    });
+
+    test('a change made during another save is saved after it', () async {
+      setName(app, 'Ayşe Y.');
+      setName(app, 'Ayşe Yılmaz');
+      expect(cloud.savedNames, ['Ayşe Y.']);
+      cloud.saves.first.complete();
+      await pumpEventQueue();
+      expect(cloud.savedNames, ['Ayşe Y.', 'Ayşe Yılmaz']);
+    });
+
+    test('a failed save is not repeated again and again', () async {
+      setName(app, 'Ayşe Y.');
+      cloud.saves.first.completeError(Exception('no internet'));
+      await pumpEventQueue();
+      expect(cloud.savedNames, ['Ayşe Y.']);
     });
   });
 
@@ -263,6 +370,34 @@ void main() {
       await tester.enterText(find.byType(TextFormField), 'TRIP');
       await tester.pumpAndSettle();
       expect(find.text('Please fill in this field.'), findsNothing);
+    });
+
+    testWidgets('code cannot be changed while the group is loading', (
+      tester,
+    ) async {
+      final cloud = SlowGroups();
+      final app = AppState.authenticated(null, groupRepository: cloud);
+      bool codeEnabled() =>
+          tester.widget<TextField>(find.byType(TextField)).enabled!;
+
+      await openScreen(tester, app, const JoinGroupScreen());
+      await tester.enterText(find.byType(TextFormField), 'SM-ABCDEF');
+      await tester.tap(find.text('Preview group'));
+      await tester.pump();
+      expect(codeEnabled(), false);
+
+      cloud.invite.complete(
+        const GroupInvite(
+          code: 'SM-ABCDEF',
+          groupId: 'g1',
+          groupName: 'Erasmus',
+          ownerName: 'Ayşe',
+          currency: 'EUR',
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Erasmus'), findsOneWidget);
+      expect(codeEnabled(), true);
     });
 
     testWidgets('new user previews TRIP-7K2M and joins the group', (
@@ -418,6 +553,40 @@ void main() {
       await openScreen(tester, app, const GroupsScreen());
       expect(find.textContaining('1 member · EUR'), findsOneWidget);
       expect(find.textContaining('1 members'), findsNothing);
+    });
+
+    testWidgets('total waits for the expenses and shows a load error', (
+      tester,
+    ) async {
+      final cloud = SlowGroups();
+      final cloudExpenses = SlowExpenses();
+      final app = AppState.authenticated(
+        null,
+        groupRepository: cloud,
+        expenseRepository: cloudExpenses,
+      );
+      setName(app, 'Ayşe');
+      cloud.groups.add([cloudGroup]);
+      await tester.pump();
+      await openScreen(tester, app, const GroupsScreen());
+      expect(find.textContaining('Loading total'), findsOneWidget);
+      expect(find.textContaining('0.00'), findsNothing);
+
+      cloudExpenses.expenses.add([]);
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Total EUR 0.00'), findsOneWidget);
+
+      cloudExpenses.expenses.addError(Exception('no internet'));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Total could not be loaded'), findsOneWidget);
+      expect(find.textContaining('0.00'), findsNothing);
+    });
+
+    testWidgets('every group has the same group icon', (tester) async {
+      final app = AppState();
+      app.signIn(efeId);
+      await openScreen(tester, app, const GroupsScreen());
+      expect(find.byIcon(Icons.groups_outlined), findsNWidgets(2));
     });
 
     testWidgets('tapping the star moves a group to the top', (tester) async {

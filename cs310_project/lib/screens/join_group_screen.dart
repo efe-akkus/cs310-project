@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../models/group_data.dart';
 import '../state/app_state.dart';
+import '../theme/app_theme.dart';
 import '../widgets/common.dart';
 
 import 'group_screens.dart';
@@ -93,13 +94,15 @@ class _JoinGroupScreenState extends State<JoinGroupScreen> {
       body: PageBody(
         children: [
           const Text('Get an invite code from the group owner.'),
-          const SizedBox(height: 24),
+          const SizedBox(height: Space.large),
           Form(
             key: form,
             // Check again while typing, so the error goes away after a fix.
             autovalidateMode: AutovalidateMode.onUserInteraction,
             child: TextFormField(
               controller: code,
+              // Locked while loading, so the card always belongs to this code.
+              enabled: !busy,
               textCapitalization: TextCapitalization.characters,
               decoration: InputDecoration(
                 labelText: 'Invite code',
@@ -113,7 +116,7 @@ class _JoinGroupScreenState extends State<JoinGroupScreen> {
               }),
             ),
           ),
-          const SizedBox(height: 16),
+          const SizedBox(height: Space.gap),
           OutlinedButton(
             onPressed: busy ? null : preview,
             child: Text(
@@ -121,7 +124,7 @@ class _JoinGroupScreenState extends State<JoinGroupScreen> {
             ),
           ),
           if (invite != null) ...[
-            const SizedBox(height: 24),
+            const SizedBox(height: Space.large),
             Card(
               child: ListTile(
                 leading: const Icon(Icons.group_outlined),
@@ -131,7 +134,7 @@ class _JoinGroupScreenState extends State<JoinGroupScreen> {
                 ),
               ),
             ),
-            const SizedBox(height: 16),
+            const SizedBox(height: Space.gap),
             PrimaryAction(
               busy
                   ? 'Please wait…'
@@ -141,12 +144,12 @@ class _JoinGroupScreenState extends State<JoinGroupScreen> {
               onPressed: busy ? null : () => joinOrOpen(invite),
             ),
           ],
-          const SizedBox(height: 24),
+          const SizedBox(height: Space.large),
           Text(
             app.previewData
                 ? 'Preview code: TRIP-7K2M. Codes work with data on this device only until Firebase integration.'
                 : 'A group can have up to $maxGroupMembers members. You can be in as many groups as you like.',
-            style: const TextStyle(fontSize: 12),
+            style: AppText.small,
           ),
         ],
       ),
