@@ -2,16 +2,43 @@ import 'package:flutter/material.dart';
 
 class Space {
   static const double page = 20, gap = 16, radius = 16;
+  // Empty space between two widgets, from small to large.
+  static const double small = 8, medium = 12, section = 20, large = 24;
   static const content = EdgeInsets.all(page);
+}
+
+class AppColors {
+  /// The dark green of SplitMate.
+  static const brand = Color(0xff216451);
+}
+
+/// Text styles used by more than one screen.
+class AppText {
+  /// Small notes under a form or a list.
+  static const small = TextStyle(fontSize: 12);
+  static const bold = TextStyle(fontWeight: FontWeight.bold);
+
+  static TextStyle error(BuildContext context) =>
+      TextStyle(color: Theme.of(context).colorScheme.error);
+
+  /// The heading of a section, like "Your people".
+  static TextStyle? title(BuildContext context) => Theme.of(
+    context,
+  ).textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.bold);
+
+  /// The largest text on a page, like the greeting or the invite code.
+  static TextStyle? bigTitle(BuildContext context) => Theme.of(
+    context,
+  ).textTheme.headlineMedium?.copyWith(fontWeight: FontWeight.bold);
 }
 
 class AppTheme {
   static ThemeData build(Brightness brightness) {
     final dark = brightness == Brightness.dark;
     final scheme = ColorScheme.fromSeed(
-      seedColor: const Color(0xff216451),
+      seedColor: AppColors.brand,
       brightness: brightness,
-      primary: dark ? const Color(0xff91d5b7) : const Color(0xff216451),
+      primary: dark ? const Color(0xff91d5b7) : AppColors.brand,
     );
     return ThemeData(
       useMaterial3: true,

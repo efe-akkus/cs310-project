@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../models/ledger.dart';
 import '../state/app_state.dart';
+import '../theme/app_theme.dart';
 import '../widgets/common.dart';
 
 class InviteSheet extends StatefulWidget {
@@ -64,23 +65,20 @@ class _InviteSheetState extends State<InviteSheet> {
       title: 'Invite members',
       children: [
         Text(group.name, style: Theme.of(context).textTheme.titleLarge),
-        const SizedBox(height: 12),
+        const SizedBox(height: Space.medium),
         const Text('Send this code to someone you want to join.'),
-        const SizedBox(height: 24),
+        const SizedBox(height: Space.large),
         Card(
           child: Padding(
-            padding: const EdgeInsets.all(24),
+            padding: const EdgeInsets.all(Space.large),
             child: SelectableText(
               group.code,
               textAlign: TextAlign.center,
-              style: Theme.of(context).textTheme.headlineMedium?.copyWith(
-                fontWeight: FontWeight.bold,
-                letterSpacing: 2,
-              ),
+              style: AppText.bigTitle(context)?.copyWith(letterSpacing: 2),
             ),
           ),
         ),
-        const SizedBox(height: 16),
+        const SizedBox(height: Space.gap),
         PrimaryAction(
           'Copy invite code',
           icon: Icons.copy,
@@ -88,17 +86,16 @@ class _InviteSheetState extends State<InviteSheet> {
         ),
         if (message != null)
           Padding(
-            padding: const EdgeInsets.only(top: 12),
+            padding: const EdgeInsets.only(top: Space.medium),
             child: Text(
               message!,
               textAlign: TextAlign.center,
-              style: TextStyle(
+              style: AppText.bold.copyWith(
                 color: Theme.of(context).colorScheme.primary,
-                fontWeight: FontWeight.bold,
               ),
             ),
           ),
-        const SizedBox(height: 12),
+        const SizedBox(height: Space.medium),
         TextButton(
           onPressed: busy ? null : resetCode,
           child: Text(busy ? 'Making a new code…' : 'Reset invite code'),
@@ -107,7 +104,7 @@ class _InviteSheetState extends State<InviteSheet> {
           app.previewData
               ? 'Preview: invites work between accounts on this device.'
               : 'Anyone with this code can join until you reset it.',
-          style: const TextStyle(fontSize: 12),
+          style: AppText.small,
         ),
       ],
     );

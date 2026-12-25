@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../models/ledger.dart';
 import '../state/app_state.dart';
+import '../theme/app_theme.dart';
 import '../widgets/common.dart';
 import 'invite_sheet.dart';
 
@@ -15,17 +16,12 @@ class GroupMembersView extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Text(
-          'Your people',
-          style: Theme.of(
-            context,
-          ).textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.bold),
-        ),
-        const SizedBox(height: 8),
+        Text('Your people', style: AppText.title(context)),
+        const SizedBox(height: Space.small),
         Text(
           '${g.members.length} joined ${g.members.length == 1 ? 'member' : 'members'}',
         ),
-        const SizedBox(height: 24),
+        const SizedBox(height: Space.large),
         for (final m in g.members.entries)
           Card(
             child: ListTile(
@@ -41,14 +37,14 @@ class GroupMembersView extends StatelessWidget {
             ),
           ),
         if (g.owner == app.userId) ...[
-          const SizedBox(height: 20),
+          const SizedBox(height: Space.section),
           PrimaryAction(
             'Invite members',
             icon: Icons.person_add_alt,
             onPressed: () => openSheet(context, InviteSheet(group: g)),
           ),
         ],
-        const SizedBox(height: 20),
+        const SizedBox(height: Space.section),
         const Text(
           'Each member manages their own profile. IBANs appear only in payment details.',
         ),

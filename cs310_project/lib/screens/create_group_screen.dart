@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../state/app_state.dart';
+import '../theme/app_theme.dart';
 import '../widgets/common.dart';
 
 import 'group_screens.dart';
@@ -59,7 +60,7 @@ class _CreateGroupScreenState extends State<CreateGroupScreen> {
       body: PageBody(
         children: [
           const Text('A shared space for your shared expenses.'),
-          const SizedBox(height: 24),
+          const SizedBox(height: Space.large),
           Form(
             key: form,
             // Check again while typing, so the error goes away after a fix.
@@ -75,7 +76,7 @@ class _CreateGroupScreenState extends State<CreateGroupScreen> {
                   validator: requiredText,
                   maxLength: 40,
                 ),
-                const SizedBox(height: 16),
+                const SizedBox(height: Space.gap),
                 DropdownButtonFormField<String>(
                   initialValue: currency,
                   decoration: const InputDecoration(labelText: 'Currency'),
@@ -99,11 +100,11 @@ class _CreateGroupScreenState extends State<CreateGroupScreen> {
             title: Text(app.name),
             subtitle: const Text('You will join automatically.'),
           ),
-          const SizedBox(height: 16),
+          const SizedBox(height: Space.gap),
           const Text(
             'Invite your friends with a code after creating the group.',
           ),
-          const SizedBox(height: 24),
+          const SizedBox(height: Space.large),
           PrimaryAction(
             busy ? 'Creating group…' : 'Create group',
             onPressed: busy ? null : create,
