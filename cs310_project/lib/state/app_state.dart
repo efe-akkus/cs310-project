@@ -185,9 +185,28 @@ class AppState extends ChangeNotifier {
       final bFavorite = isFavorite(b.id);
       if (aFavorite && !bFavorite) return -1;
       if (!aFavorite && bFavorite) return 1;
-      // Then A-Z. Lower case is used so "apartment" does not go after "Zoo".
-      return a.name.toLowerCase().compareTo(b.name.toLowerCase());
+      // Then A-Z.
+      return _sortName(a.name).compareTo(_sortName(b.name));
     });
+    return result;
+  }
+
+  // The name used only for sorting. Lower case, so "apartment" does not go
+  // after "Zoo". Turkish letters become the similar letter, so "Çeşme" is
+  // next to C and not after Z.
+  String _sortName(String name) {
+    const similar = {
+      'ç': 'c',
+      'ğ': 'g',
+      'ı': 'i',
+      'ö': 'o',
+      'ş': 's',
+      'ü': 'u',
+    };
+    String result = name.replaceAll('İ', 'i').toLowerCase();
+    for (final letter in similar.entries) {
+      result = result.replaceAll(letter.key, letter.value);
+    }
     return result;
   }
 
@@ -549,6 +568,9 @@ class AppState extends ChangeNotifier {
     } finally {
       _savingMyInfo.remove(groupId);
     }
+    // The profile may have changed again during this save. That change was
+    // skipped, so save it now.
+    if (!_myInfo().sameProfile(me)) _shareMyInfo();
   }
 
   @override
