@@ -49,7 +49,7 @@ flutter analyze
 flutter test
 ```
 
-111 unit/widget tests cover existing behavior and the new account/profile flow. The profile tests include null/malformed optional JSON, registration name, restored session, failed/duplicate login requests, loading/retry, failed-save recovery, snapshot updates, stale profile isolation after logout, UID-specific local previews and persisted dark theme. Widget tests check real-account UI errors, removal of protected routes, cancelled/invalid profile edits and gallery preview/cancel/denied access/save retry/removal. Photo processing tests check bounded image dimensions, metadata removal, malformed/oversized input, JSON round-trip and Android recovery isolation.
+137 unit/widget tests cover existing behavior and the new account/profile flow. The profile tests include null/malformed optional JSON, registration name, restored session, failed/duplicate login requests, loading/retry, failed-save recovery, snapshot updates, stale profile isolation after logout, UID-specific local previews and persisted dark theme. Widget tests check real-account UI errors, removal of protected routes, cancelled/invalid profile edits and gallery preview/cancel/denied access/save retry/removal. Photo processing tests check bounded image dimensions, metadata removal, malformed/oversized input, JSON round-trip and Android recovery isolation.
 
 To test against the actual Firebase project, create a private JSON file **outside the repository** with `STEP3_TEST_EMAIL` and `STEP3_TEST_PASSWORD`. Use a new disposable email for the first test. Never add that file to Git.
 

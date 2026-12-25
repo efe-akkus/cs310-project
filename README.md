@@ -49,7 +49,7 @@ flutter analyze
 flutter test
 ```
 
-The 111 unit/widget tests cover the existing group/expense UI plus account restoration, registration, authentication failures, profile updates/retry, stale-request isolation, protected navigation, profile validation and theme/account isolation. Cloud expense and map tests also cover listener lifecycles, CRUD, malformed documents, balances and location-linked details. Native Firebase integration tests are documented in the app README and use credentials supplied outside the repository.
+The 137 unit/widget tests cover the existing group/expense UI plus account restoration, registration, authentication failures, profile updates/retry, stale-request isolation, protected navigation, profile validation and theme/account isolation. Cloud expense and map tests also cover listener lifecycles, CRUD, malformed documents, balances and location-linked details. Native Firebase integration tests are documented in the app README and use credentials supplied outside the repository.
 
 ## Team and scope
 
@@ -65,6 +65,7 @@ Step 3 coordinator: **Emir Keskin (31020)**. Every member must implement a data-
 
 - [Detailed app instructions](cs310_project/README.md)
 - [Efe's Step 3 architecture and teammate handoff](docs/STEP3_EFE_HANDOFF.md)
+- [Emir's cloud groups and invitations handoff](docs/STEP3_EMIR_HANDOFF.md)
 - [Yunus's cloud expense and map handoff](docs/STEP3_YUNUS_HANDOFF.md)
 - [Design decisions](TASARIM_KARARLARI.md)
 - [Submitted Step 2.1 wireframes](docs/CS310_Group31_Step2.1.pdf)
