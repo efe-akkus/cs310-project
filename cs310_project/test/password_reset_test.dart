@@ -74,6 +74,28 @@ void main() {
     },
   );
 
+  test('A password reset cannot interrupt an in-flight login', () async {
+    await settleAccount();
+    auth.operation = Completer<void>();
+    final login = state.signIn('efe@example.com', 'test-password-123');
+    expect(state.busy, true);
+    expect(auth.signInCalls, 1);
+
+    expect(await state.sendPasswordReset('efe@example.com'), false);
+    expect(auth.resetCalls, 0);
+    expect(state.resettingPassword, false);
+    expect(state.resetError, isNull);
+    expect(state.busy, true);
+
+    auth.operation!.complete();
+    expect(await login, true);
+    await settleAccount();
+    expect(state.busy, false);
+    expect(state.user?.email, 'efe@example.com');
+    expect(state.profile?.uid, state.user?.uid);
+    expect(auth.resetCalls, 0);
+  });
+
   Future<void> tap(WidgetTester tester, String label) async {
     await tester.scrollUntilVisible(
       find.text(label),
