@@ -1,3 +1,4 @@
+import '../theme/app_theme.dart';
 import 'dart:async';
 import 'package:flutter/material.dart';
 import '../services/profile_photo_picker.dart';
@@ -18,13 +19,10 @@ class ProfileScreen extends StatelessWidget {
       appBar: AppBar(title: const Text('My profile')),
       body: PageBody(
         children: [
-          const SizedBox(height: 16),
+          const SizedBox(height: Space.gap),
           if (account?.profileLoading == true) const LinearProgressIndicator(),
           if (account?.profileError != null) ...[
-            Text(
-              account!.profileError!,
-              style: TextStyle(color: Theme.of(context).colorScheme.error),
-            ),
+            Text(account!.profileError!, style: AppText.error(context)),
             TextButton(
               onPressed: account.retryProfile,
               child: const Text('Reload profile'),
@@ -39,49 +37,47 @@ class ProfileScreen extends StatelessWidget {
               radius: 46,
             ),
           ),
-          const SizedBox(height: 20),
+          const SizedBox(height: Space.section),
           Text(
             profile.fullName,
             textAlign: TextAlign.center,
-            style: Theme.of(
-              context,
-            ).textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.bold),
+            style: AppText.title(context),
           ),
-          const SizedBox(height: 8),
+          const SizedBox(height: Space.small),
           Text(profile.email, textAlign: TextAlign.center),
-          const SizedBox(height: 28),
+          const SizedBox(height: Space.extraLarge),
           Card(
             child: Padding(
-              padding: const EdgeInsets.all(20),
+              padding: Space.content,
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   Row(
                     children: [
                       const Icon(Icons.account_balance_outlined),
-                      const SizedBox(width: 12),
+                      const SizedBox(width: Space.medium),
                       Expanded(
                         child: Text(
                           'Payment details',
-                          style: Theme.of(context).textTheme.titleMedium,
+                          style: AppText.subtitle(context),
                         ),
                       ),
                     ],
                   ),
-                  const SizedBox(height: 16),
+                  const SizedBox(height: Space.gap),
                   Text(profile.iban.isEmpty ? 'No IBAN added' : profile.iban),
-                  const SizedBox(height: 8),
+                  const SizedBox(height: Space.small),
                   Text(
                     account == null
                         ? 'Optional. Visible to fellow group members only in payment details.'
                         : 'Optional. Stored with your profile for payment details.',
-                    style: TextStyle(fontSize: 12),
+                    style: AppText.small,
                   ),
                 ],
               ),
             ),
           ),
-          const SizedBox(height: 16),
+          const SizedBox(height: Space.gap),
           PrimaryAction(
             'Edit profile',
             icon: Icons.edit_outlined,
@@ -101,7 +97,7 @@ class ProfileScreen extends StatelessWidget {
               onChanged: app.setDark,
             ),
           ),
-          const SizedBox(height: 24),
+          const SizedBox(height: Space.large),
           OutlinedButton.icon(
             onPressed: account?.busy == true || account?.savingProfile == true
                 ? null
@@ -131,13 +127,13 @@ class ProfileScreen extends StatelessWidget {
             icon: const Icon(Icons.logout),
             label: const Text('Sign out'),
           ),
-          const SizedBox(height: 20),
+          const SizedBox(height: Space.section),
           Text(
             account == null
                 ? 'SplitMate · Group 31\nCourse preview • Local sample data'
                 : 'SplitMate · Group 31',
             textAlign: TextAlign.center,
-            style: TextStyle(fontSize: 12),
+            style: AppText.small,
           ),
         ],
       ),
@@ -252,7 +248,7 @@ class _EditProfileSheetState extends State<EditProfileSheet> {
             radius: 44,
           ),
         ),
-        const SizedBox(height: 16),
+        const SizedBox(height: Space.gap),
         OutlinedButton.icon(
           key: const ValueKey('choose-profile-photo'),
           onPressed: blocked ? null : choosePhoto,
@@ -282,28 +278,22 @@ class _EditProfileSheetState extends State<EditProfileSheet> {
         const Text(
           'Optional. Your photo will be saved when you save your profile.',
           textAlign: TextAlign.center,
-          style: TextStyle(fontSize: 12),
+          style: AppText.small,
         ),
-        const SizedBox(height: 16),
+        const SizedBox(height: Space.gap),
         if (selectionError != null) ...[
           Semantics(
             liveRegion: true,
-            child: Text(
-              selectionError!,
-              style: TextStyle(color: Theme.of(context).colorScheme.error),
-            ),
+            child: Text(selectionError!, style: AppText.error(context)),
           ),
-          const SizedBox(height: 12),
+          const SizedBox(height: Space.medium),
         ],
         if (account?.saveError != null) ...[
           Semantics(
             liveRegion: true,
-            child: Text(
-              account!.saveError!,
-              style: TextStyle(color: Theme.of(context).colorScheme.error),
-            ),
+            child: Text(account!.saveError!, style: AppText.error(context)),
           ),
-          const SizedBox(height: 12),
+          const SizedBox(height: Space.medium),
         ],
         if (saving) const LinearProgressIndicator(),
         Form(
@@ -321,7 +311,7 @@ class _EditProfileSheetState extends State<EditProfileSheet> {
                 maxLength: 60,
                 onChanged: (_) => setState(() {}),
               ),
-              const SizedBox(height: 16),
+              const SizedBox(height: Space.gap),
               TextFormField(
                 controller: iban,
                 enabled: !blocked,
@@ -332,11 +322,11 @@ class _EditProfileSheetState extends State<EditProfileSheet> {
             ],
           ),
         ),
-        const SizedBox(height: 12),
+        const SizedBox(height: Space.medium),
         const Text(
           'Your IBAN is optional. Leave it blank or remove it at any time.',
         ),
-        const SizedBox(height: 24),
+        const SizedBox(height: Space.large),
         PrimaryAction(
           saving ? 'Saving…' : 'Save profile',
           onPressed: blocked

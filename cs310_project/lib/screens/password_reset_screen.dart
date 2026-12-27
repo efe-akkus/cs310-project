@@ -1,3 +1,4 @@
+import '../theme/app_theme.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../state/account_state.dart';
@@ -41,9 +42,9 @@ class _PasswordResetScreenState extends State<PasswordResetScreen> {
           children: [
             Text(
               sent ? 'Check your inbox' : 'Forgot your password?',
-              style: Theme.of(context).textTheme.headlineMedium,
+              style: AppText.heading(context),
             ),
-            const SizedBox(height: 16),
+            const SizedBox(height: Space.gap),
             if (sent) ...[
               Semantics(
                 liveRegion: true,
@@ -51,7 +52,7 @@ class _PasswordResetScreenState extends State<PasswordResetScreen> {
                   'If an account exists for this email, you will receive a password reset link. Check your spam folder too.',
                 ),
               ),
-              const SizedBox(height: 24),
+              const SizedBox(height: Space.large),
               PrimaryAction(
                 'Back to log in',
                 onPressed: () => Navigator.pop(context),
@@ -60,7 +61,7 @@ class _PasswordResetScreenState extends State<PasswordResetScreen> {
               const Text(
                 'Enter your account email to request a password reset link.',
               ),
-              const SizedBox(height: 24),
+              const SizedBox(height: Space.large),
               Form(
                 key: form,
                 child: TextFormField(
@@ -75,18 +76,16 @@ class _PasswordResetScreenState extends State<PasswordResetScreen> {
                   onFieldSubmitted: (_) => submit(),
                 ),
               ),
-              const SizedBox(height: 16),
+              const SizedBox(height: Space.gap),
               if (account.resetError != null) ...[
                 Semantics(
                   liveRegion: true,
                   child: Text(
                     account.resetError!,
-                    style: TextStyle(
-                      color: Theme.of(context).colorScheme.error,
-                    ),
+                    style: AppText.error(context),
                   ),
                 ),
-                const SizedBox(height: 16),
+                const SizedBox(height: Space.gap),
               ],
               if (busy) const LinearProgressIndicator(),
               PrimaryAction(

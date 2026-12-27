@@ -1,3 +1,4 @@
+import '../theme/app_theme.dart';
 import 'package:flutter/material.dart';
 import 'password_reset_screen.dart';
 import 'package:provider/provider.dart';
@@ -79,20 +80,18 @@ class _AuthScreenState extends State<AuthScreen> {
           child: PageBody(
             children: [
               Image.asset('assets/images/shared_receipt.png', height: 135),
-              const SizedBox(height: 24),
+              const SizedBox(height: Space.large),
               Text(
                 widget.register ? 'Make sharing simpler.' : 'Welcome back.',
-                style: Theme.of(context).textTheme.headlineLarge?.copyWith(
-                  fontWeight: FontWeight.bold,
-                ),
+                style: AppText.pageHeading(context),
               ),
-              const SizedBox(height: 8),
+              const SizedBox(height: Space.small),
               Text(
                 widget.register
                     ? 'A name, an email, and you’re ready.'
                     : 'Your people. Your expenses. All together.',
               ),
-              const SizedBox(height: 28),
+              const SizedBox(height: Space.extraLarge),
               Form(
                 key: form,
                 autovalidateMode: AutovalidateMode.onUserInteraction,
@@ -104,12 +103,10 @@ class _AuthScreenState extends State<AuthScreen> {
                         liveRegion: true,
                         child: Text(
                           account!.authError!,
-                          style: TextStyle(
-                            color: Theme.of(context).colorScheme.error,
-                          ),
+                          style: AppText.error(context),
                         ),
                       ),
-                      const SizedBox(height: 16),
+                      const SizedBox(height: Space.gap),
                     ],
                     if (busy) const LinearProgressIndicator(),
                     if (widget.register) ...[
@@ -125,7 +122,7 @@ class _AuthScreenState extends State<AuthScreen> {
                             : requiredText(v),
                         enabled: !busy,
                       ),
-                      const SizedBox(height: 16),
+                      const SizedBox(height: Space.gap),
                     ],
                     TextFormField(
                       key: const ValueKey('auth_email'),
@@ -137,7 +134,7 @@ class _AuthScreenState extends State<AuthScreen> {
                       autocorrect: false,
                       validator: emailError,
                     ),
-                    const SizedBox(height: 16),
+                    const SizedBox(height: Space.gap),
                     TextFormField(
                       key: const ValueKey('auth_password'),
                       controller: password,
@@ -165,7 +162,7 @@ class _AuthScreenState extends State<AuthScreen> {
                           : 'Use at least 8 characters.',
                       onFieldSubmitted: (_) => submit(),
                     ),
-                    const SizedBox(height: 24),
+                    const SizedBox(height: Space.large),
                     PrimaryAction(
                       busy
                           ? 'Please wait…'
@@ -175,7 +172,7 @@ class _AuthScreenState extends State<AuthScreen> {
                   ],
                 ),
               ),
-              const SizedBox(height: 12),
+              const SizedBox(height: Space.medium),
               if (!widget.register && account != null)
                 TextButton(
                   onPressed: busy
@@ -206,13 +203,13 @@ class _AuthScreenState extends State<AuthScreen> {
                   onPressed: busy ? null : () => Navigator.pop(context),
                   child: const Text('Already registered? Log in'),
                 ),
-              const SizedBox(height: 24),
+              const SizedBox(height: Space.large),
               Text(
                 account == null
                     ? 'Course preview • No real authentication yet.\nUse any valid email and an 8-character password. Changes stay on this device.'
                     : 'Your account is secured with Firebase Authentication.',
                 textAlign: TextAlign.center,
-                style: TextStyle(fontSize: 12),
+                style: AppText.small,
               ),
             ],
           ),

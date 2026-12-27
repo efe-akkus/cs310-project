@@ -4,6 +4,7 @@ class Space {
   static const double page = 20, gap = 16, radius = 16;
   // Empty space between two widgets, from small to large.
   static const double small = 8, medium = 12, section = 20, large = 24;
+  static const extraLarge = 28.0;
   static const content = EdgeInsets.all(page);
 }
 
@@ -25,6 +26,16 @@ class AppText {
   static TextStyle? title(BuildContext context) => Theme.of(
     context,
   ).textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.bold);
+
+  static TextStyle? pageHeading(BuildContext context) => Theme.of(
+    context,
+  ).textTheme.headlineLarge?.copyWith(fontWeight: FontWeight.bold);
+
+  static TextStyle? heading(BuildContext context) =>
+      Theme.of(context).textTheme.headlineMedium;
+
+  static TextStyle? subtitle(BuildContext context) =>
+      Theme.of(context).textTheme.titleMedium;
 
   /// The largest text on a page, like the greeting or the invite code.
   static TextStyle? bigTitle(BuildContext context) => Theme.of(
