@@ -1,0 +1,62 @@
+import 'dart:async';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:cs310_project/models/user_profile.dart';
+import 'package:cs310_project/services/firebase_account_service.dart';
+
+const identity = AuthIdentity(uid: 'account-a', email: 'a@example.com');
+const saved = UserProfile(
+  uid: 'account-a',
+  email: 'a@example.com',
+  fullName: 'Saved name',
+  fromCache: true,
+);
+
+void main() {
+  test(
+    'An authenticated cached profile opens without a server transaction',
+    () async {
+      final db = CacheDatabase()..cached = saved.toJson();
+      final profile = await FirestoreProfileRepository.withStore(
+        db,
+      ).ensureProfile(identity);
+      expect(profile.uid, identity.uid);
+      expect(profile.fullName, 'Saved name');
+      expect(profile.fromCache, true);
+      expect(db.requestedUid, 'account-a');
+      expect(db.transactions, 0);
+      expect(profile.toJson().containsKey('fromCache'), false);
+    },
+  );
+}
+
+class CacheDatabase implements ProfileDocumentStore {
+  Map<String, dynamic>? cached;
+  Object? cacheError;
+  String? requestedUid;
+  int transactions = 0;
+  final events = StreamController<ProfileDocument>.broadcast();
+  @override
+  Future<Map<String, dynamic>?> readCache(String uid) async {
+    requestedUid = uid;
+    if (cacheError != null) throw cacheError!;
+    return cached;
+  }
+
+  @override
+  Future<UserProfile> ensureRemote(
+    AuthIdentity identity, {
+    String? name,
+  }) async {
+    transactions++;
+    return UserProfile(
+      uid: identity.uid,
+      email: identity.email,
+      fullName: 'Server name',
+    );
+  }
+
+  @override
+  Stream<ProfileDocument> watch(String uid) => events.stream;
+  @override
+  Future<void> update(UserProfile profile) async {}
+}
