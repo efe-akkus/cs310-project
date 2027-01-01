@@ -75,3 +75,14 @@ Roboto Regular/Bold and its Apache license are bundled under `assets/fonts/`. Th
 ## Password recovery
 
 On the real-account login screen, choose **Forgot password?**. The email entered at login is prefilled. **Send reset link** calls Firebase Authentication through `AccountState` and `FirebaseAuthService.sendPasswordReset`. Invalid email is blocked, duplicate pending requests are disabled, and failure keeps the email for retry. Successful requests show a neutral message and a return-to-login button; they do not create a session or a Firestore profile. The reset link opens Firebase’s hosted password change flow. Unit/widget tests cover the Firebase adapter, input normalization/validation, duplicate requests, network failure/retry and navigation. Actual email delivery and completing the hosted reset link still require a manual check with an inbox controlled by the tester; automated tests send no real mail.
+
+## Step 5 native profile cache verification
+
+Run these in order on the same installed iOS app with an existing disposable demo account. The private JSON contains `STEP3_TEST_EMAIL` and `STEP3_TEST_PASSWORD` (legacy environment-variable names reused by the integration helper). Never commit that JSON.
+
+```sh
+flutter drive --keep-app-running --driver=test_driver/integration_test.dart --target=integration_test/profile_offline_prime_test.dart --dart-define-from-file=/absolute/path/private-account.json -d <ios-simulator-id>
+flutter drive --keep-app-running --driver=test_driver/integration_test.dart --target=integration_test/profile_offline_reconnect_test.dart --dart-define-from-file=/absolute/path/private-account.json -d <ios-simulator-id>
+```
+
+Keep the installed app between runs; do not uninstall or clear its data. The first populates the real Firestore cache. The second restores the session in a new process with the primary Firestore transport disabled, verifies cached profile UI, changes the demo profile through a separate online client, reconnects the primary and verifies fresh data. Cleanup restores the original name and enables the primary connection. Both tests passed on the iOS simulator. This disables Firestore networking for the primary client only; the machine and secondary writer stay online. OS-wide offline behavior, main-list cache behavior and Android release checks are separate work. Normal `flutter test` remains network independent.

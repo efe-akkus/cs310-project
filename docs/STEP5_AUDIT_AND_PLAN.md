@@ -45,7 +45,7 @@ Issue: https://github.com/efe-akkus/cs310-project/issues/10
 
 ### Checks and limits
 
-All 144 unit/widget tests passed; analyzer result is recorded with the fix commit. New tests are network independent. Actual native offline restart/reconnect and Android release screenshots are still pending. A cached profile notice is not a replacement for group/expense list-level offline indication.
+All 144 unit/widget tests passed; analyzer result is recorded with the fix commit. New tests are network independent. Native iOS profile restart/reconnect tests now pass using the real Firestore cache and a separately connected writer. The primary Firestore client transport is disabled, not the OS network. Full-device network-off behavior and Android release screenshots remain pending. A cached profile notice is not a replacement for group/expense list-level offline indication.
 
 ## Next Efe checks
 
@@ -53,3 +53,14 @@ All 144 unit/widget tests passed; analyzer result is recorded with the fix commi
 2. Recheck account switch while offline; no earlier user's name, photo or group should appear.
 3. Reproduce slow account/reset requests before choosing a timeout policy; avoid falsely reporting success or applying stale callbacks.
 4. Reproduce delayed Android gallery recovery overwriting a newer selection's error state, then fix with a dedicated regression test if confirmed.
+
+## Native profile offline verification
+
+Two separate integration test processes passed on iPhone 17 Pro (iOS 26.4):
+
+1. `profile_offline_prime_test.dart`: authenticates a synthetic demo user online, waits for a server-backed profile, checks the local Firestore cache and leaves the installed app/session intact.
+2. `profile_offline_reconnect_test.dart`: starts a fresh native process with the restored session, disables the primary Firestore client's network before launching the app, opens the cached profile and checks its stale-data notice. A separate online Firebase app updates the synthetic profile. The primary remains unchanged until its network is enabled, then receives the new name and removes the notice. Cleanup restores the original server profile and re-enables the primary connection.
+
+This verifies native cache persistence and reconnect handling for the profile. It does not claim an OS-wide airplane-mode test, main-list offline completeness, Android release verification or offline profile editing. Production profile saves still require server acknowledgement.
+
+Screenshots are produced under ignored `cs310_project/screenshots/`: `step5_profile_01_online.png`, `step5_profile_02_offline_restart.png`, `step5_profile_03_reconnected.png`. Use private synthetic-account credentials outside Git.
