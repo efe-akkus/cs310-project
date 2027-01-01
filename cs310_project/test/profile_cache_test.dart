@@ -135,6 +135,32 @@ void main() {
       expect(find.text('Server name'), findsOneWidget);
     },
   );
+  testWidgets(
+    'Signing out of a cached profile clears protected data before another account',
+    (tester) async {
+      final (auth, repository, account, app) = await launch(
+        tester,
+        cached: true,
+      );
+      await tester.tap(find.byTooltip('My profile'));
+      await tester.pumpAndSettle();
+      auth.emit(null);
+      await tester.pumpAndSettle();
+      expect(find.text('Log in'), findsOneWidget);
+      expect(find.text('Saved name'), findsNothing);
+      expect(account.profile, isNull);
+      expect(app.profiles, isEmpty);
+      repository.data['account-b'] = const UserProfile(
+        uid: 'account-b',
+        email: 'b@example.com',
+        fullName: 'Second account',
+      );
+      auth.emit(const AuthIdentity(uid: 'account-b', email: 'b@example.com'));
+      await tester.pumpAndSettle();
+      expect(account.profile!.fullName, 'Second account');
+      expect(app.profiles.containsKey('account-a'), false);
+    },
+  );
 }
 
 class CacheDatabase implements ProfileDocumentStore {
