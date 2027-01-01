@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'package:flutter/foundation.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import '../models/user_profile.dart';
@@ -11,7 +10,6 @@ String accountError(Object error) {
     return 'The connection is taking too long. Please try again.';
   }
   if (error is FirebaseAuthException) {
-    if (kDebugMode) debugPrint('Firebase Auth error code: ${error.code}');
     return switch (error.code) {
       'invalid-credential' ||
       'wrong-password' ||
@@ -86,30 +84,102 @@ class FirebaseAuthService implements AuthService {
 }
 
 class FirestoreProfileRepository implements ProfileRepository {
+  final ProfileDocumentStore store;
+  FirestoreProfileRepository(FirebaseFirestore firestore)
+    : store = FirebaseProfileDocumentStore(firestore);
+  FirestoreProfileRepository.withStore(this.store);
+  @override
+  Future<UserProfile> ensureProfile(
+    AuthIdentity identity, {
+    String? name,
+  }) async {
+    try {
+      final cached = await store.readCache(identity.uid);
+      if (cached != null) {
+        final profile = UserProfile.fromJson(
+          identity.uid,
+          cached,
+          fromCache: true,
+        );
+        if (profile.email == identity.email &&
+            profile.fullName.trim().isNotEmpty) {
+          return profile;
+        }
+      }
+    } on FirebaseException catch (error) {
+      // A cache miss must still use the normal server creation path.
+      // Permission failures must not be treated as harmless offline misses.
+      if (error.code != 'unavailable' && error.code != 'not-found') rethrow;
+    }
+    return store.ensureRemote(identity, name: name);
+  }
+
+  @override
+  Stream<UserProfile?> watch(String uid) => store
+      .watch(uid)
+      .map(
+        (document) => document.data == null
+            ? null
+            : UserProfile.fromJson(
+                uid,
+                document.data,
+                fromCache: document.fromCache,
+              ),
+      );
+  @override
+  Future<void> update(UserProfile profile) => store.update(profile);
+}
+
+/// Data-source boundary keeps tests independent of sealed Firebase SDK classes.
+class ProfileDocument {
+  final Map<String, dynamic>? data;
+  final bool fromCache;
+  const ProfileDocument(this.data, {required this.fromCache});
+}
+
+abstract interface class ProfileDocumentStore {
+  Future<Map<String, dynamic>?> readCache(String uid);
+  Future<UserProfile> ensureRemote(AuthIdentity identity, {String? name});
+  Stream<ProfileDocument> watch(String uid);
+  Future<void> update(UserProfile profile);
+}
+
+class FirebaseProfileDocumentStore implements ProfileDocumentStore {
   final FirebaseFirestore firestore;
-  FirestoreProfileRepository(this.firestore);
+  FirebaseProfileDocumentStore(this.firestore);
   DocumentReference<Map<String, dynamic>> _doc(String uid) =>
       firestore.collection('users').doc(uid);
   @override
-  Future<UserProfile> ensureProfile(AuthIdentity identity, {String? name}) =>
-      firestore.runTransaction((transaction) async {
-        final doc = _doc(identity.uid);
-        final snapshot = await transaction.get(doc);
-        if (snapshot.exists) {
-          return UserProfile.fromJson(identity.uid, snapshot.data());
-        }
-        final profile = UserProfile.forIdentity(identity, name: name);
-        transaction.set(doc, {
-          ...profile.toJson(),
-          'createdAt': FieldValue.serverTimestamp(),
-          'updatedAt': FieldValue.serverTimestamp(),
-        });
-        return profile;
-      }, timeout: const Duration(seconds: 15));
+  Future<Map<String, dynamic>?> readCache(String uid) async =>
+      (await _doc(uid).get(const GetOptions(source: Source.cache))).data();
   @override
-  Stream<UserProfile?> watch(String uid) => _doc(uid).snapshots().map(
-    (doc) => doc.exists ? UserProfile.fromJson(uid, doc.data()) : null,
-  );
+  Stream<ProfileDocument> watch(String uid) => _doc(uid)
+      .snapshots(includeMetadataChanges: true)
+      .map(
+        (doc) =>
+            ProfileDocument(doc.data(), fromCache: doc.metadata.isFromCache),
+      );
+  @override
+  Future<UserProfile> ensureRemote(
+    AuthIdentity identity, {
+    String? name,
+  }) async {
+    return firestore.runTransaction((transaction) async {
+      final doc = _doc(identity.uid);
+      final snapshot = await transaction.get(doc);
+      if (snapshot.exists) {
+        return UserProfile.fromJson(identity.uid, snapshot.data());
+      }
+      final profile = UserProfile.forIdentity(identity, name: name);
+      transaction.set(doc, {
+        ...profile.toJson(),
+        'createdAt': FieldValue.serverTimestamp(),
+        'updatedAt': FieldValue.serverTimestamp(),
+      });
+      return profile;
+    }, timeout: const Duration(seconds: 15));
+  }
+
   @override
   Future<void> update(UserProfile profile) async {
     // Server transaction: do not report success for an unacknowledged offline write.

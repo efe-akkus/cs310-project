@@ -12,6 +12,9 @@ class AuthIdentity {
 
 class UserProfile {
   final String uid, email, fullName, photoUrl, iban, photoBase64;
+
+  /// Transient read provenance; never written to a profile document.
+  final bool fromCache;
   const UserProfile({
     required this.uid,
     required this.email,
@@ -19,12 +22,18 @@ class UserProfile {
     this.photoUrl = '',
     this.iban = '',
     this.photoBase64 = '',
+    this.fromCache = false,
   });
 
-  factory UserProfile.fromJson(String uid, Map<String, dynamic>? json) {
+  factory UserProfile.fromJson(
+    String uid,
+    Map<String, dynamic>? json, {
+    bool fromCache = false,
+  }) {
     String text(String key) => json?[key] is String ? json![key] as String : '';
     return UserProfile(
       uid: uid, // The authenticated document path is authoritative.
+      fromCache: fromCache,
       email: text('email'),
       fullName: text('fullName'),
       photoUrl: text('photoUrl'),

@@ -28,6 +28,17 @@ class ProfileScreen extends StatelessWidget {
               child: const Text('Reload profile'),
             ),
           ],
+          if (profile.fromCache)
+            const Card(
+              key: ValueKey('profile-cache-notice'),
+              child: ListTile(
+                leading: Icon(Icons.cloud_off_outlined),
+                title: Text('Showing saved profile'),
+                subtitle: Text(
+                  'These details may be out of date. They refresh when the server is available.',
+                ),
+              ),
+            ),
           if (app.storageError != null) Text(app.storageError!),
           Center(
             child: Avatar(
