@@ -1,8 +1,12 @@
 import 'dart:async';
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:cs310_project/main.dart';
 import 'package:cs310_project/models/user_profile.dart';
 import 'package:cs310_project/services/firebase_account_service.dart';
+import 'package:cs310_project/state/account_state.dart';
+import 'package:cs310_project/state/app_state.dart';
 import 'support/account_fakes.dart';
 
 const identity = AuthIdentity(uid: 'account-a', email: 'a@example.com');
@@ -83,6 +87,52 @@ void main() {
       expect(values.first!.toJson(), values.last!.toJson());
       await subscription.cancel();
       await db.events.close();
+    },
+  );
+
+  Future<(FakeAuthService, FakeProfileRepository, AccountState, AppState)>
+  launch(WidgetTester tester, {required bool cached}) async {
+    final auth = FakeAuthService(identity);
+    final repository = FakeProfileRepository();
+    repository.data[identity.uid] = UserProfile(
+      uid: identity.uid,
+      email: identity.email,
+      fullName: 'Saved name',
+      fromCache: cached,
+    );
+    final account = AccountState(auth: auth, repository: repository);
+    final app = AppState.authenticated(null);
+    addTearDown(() async {
+      await tester.pumpWidget(const SizedBox());
+      account.dispose();
+      app.dispose();
+      await auth.close();
+      await repository.close();
+    });
+    await tester.pumpWidget(SplitMateApp(state: app, account: account));
+    await tester.pumpAndSettle();
+    return (auth, repository, account, app);
+  }
+
+  testWidgets(
+    'Restored cached account reaches groups and shows a profile freshness notice until refresh',
+    (tester) async {
+      final (_, repository, _, _) = await launch(tester, cached: true);
+      expect(find.text('Your groups'), findsOneWidget);
+      await tester.tap(find.byTooltip('My profile'));
+      await tester.pumpAndSettle();
+      expect(find.text('Showing saved profile'), findsOneWidget);
+      expect(find.text('Saved name'), findsOneWidget);
+      repository.publish(
+        const UserProfile(
+          uid: 'account-a',
+          email: 'a@example.com',
+          fullName: 'Server name',
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Showing saved profile'), findsNothing);
+      expect(find.text('Server name'), findsOneWidget);
     },
   );
 }
