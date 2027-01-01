@@ -27,6 +27,24 @@ void main() {
       expect(profile.toJson().containsKey('fromCache'), false);
     },
   );
+  test(
+    'Cache miss and malformed or foreign cached identity use server path',
+    () async {
+      for (final data in [
+        null,
+        <String, dynamic>{},
+        {'email': 'other@example.com', 'fullName': 'Other'},
+      ]) {
+        final db = CacheDatabase()..cached = data;
+        final profile = await FirestoreProfileRepository.withStore(
+          db,
+        ).ensureProfile(identity);
+        expect(db.transactions, 1);
+        expect(profile.email, identity.email);
+        expect(profile.fromCache, false);
+      }
+    },
+  );
 }
 
 class CacheDatabase implements ProfileDocumentStore {
