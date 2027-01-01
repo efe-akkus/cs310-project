@@ -3,6 +3,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:cs310_project/models/user_profile.dart';
 import 'package:cs310_project/services/firebase_account_service.dart';
+import 'support/account_fakes.dart';
 
 const identity = AuthIdentity(uid: 'account-a', email: 'a@example.com');
 const saved = UserProfile(
@@ -65,6 +66,23 @@ void main() {
         throwsA(isA<FirebaseException>()),
       );
       expect(db.transactions, 1);
+    },
+  );
+  test(
+    'Metadata-only server refresh clears cached provenance without changing user fields',
+    () async {
+      final db = CacheDatabase();
+      final values = <UserProfile?>[];
+      final subscription = FirestoreProfileRepository.withStore(
+        db,
+      ).watch(identity.uid).listen(values.add);
+      db.events.add(ProfileDocument(saved.toJson(), fromCache: true));
+      db.events.add(ProfileDocument(saved.toJson(), fromCache: false));
+      await settleAccount();
+      expect(values.map((p) => p!.fromCache), [true, false]);
+      expect(values.first!.toJson(), values.last!.toJson());
+      await subscription.cancel();
+      await db.events.close();
     },
   );
 }
