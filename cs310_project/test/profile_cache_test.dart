@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:cs310_project/models/user_profile.dart';
 import 'package:cs310_project/services/firebase_account_service.dart';
@@ -43,6 +44,27 @@ void main() {
         expect(profile.email, identity.email);
         expect(profile.fromCache, false);
       }
+    },
+  );
+  test(
+    'An unavailable cache is a miss but permission errors are not suppressed',
+    () async {
+      final db = CacheDatabase()
+        ..cacheError = FirebaseException(
+          plugin: 'cloud_firestore',
+          code: 'unavailable',
+        );
+      await FirestoreProfileRepository.withStore(db).ensureProfile(identity);
+      expect(db.transactions, 1);
+      db.cacheError = FirebaseException(
+        plugin: 'cloud_firestore',
+        code: 'permission-denied',
+      );
+      await expectLater(
+        FirestoreProfileRepository.withStore(db).ensureProfile(identity),
+        throwsA(isA<FirebaseException>()),
+      );
+      expect(db.transactions, 1);
     },
   );
 }
