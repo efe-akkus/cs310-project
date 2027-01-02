@@ -66,3 +66,16 @@ This verifies native cache persistence and reconnect handling for the profile. I
 Screenshots are produced under ignored `cs310_project/screenshots/`: `step5_profile_01_online.png`, `step5_profile_02_offline_restart.png`, `step5_profile_03_reconnected.png`. Use private synthetic-account credentials outside Git.
 
 Slow authentication work adds two separately tracked bugs (#11 and #12) and nine independent fake-backed tests. The current full suite passes 153 tests. This does not complete the group-wide five-bug/release requirement.
+
+## Offline profile save and explicit reconnect retry
+
+Tracked bug: [#13](https://github.com/efe-akkus/cs310-project/issues/13).
+
+The native test reproduced a save remaining busy for over 45 seconds while the primary Firestore client was offline. A transaction's SDK timeout alone did not bound the returned future. Profile updates now first require a server read and share a 15-second budget across that read and the transaction. The transaction callback also checks the remaining budget before starting its write.
+
+- `test/offline_profile_save_test.dart` uses a controlled fake to verify that a failed offline save leaves confirmed cached data unchanged, blocks duplicate submissions and permits a later successful retry.
+- `integration_test/profile_offline_save_retry_test.dart` disables the primary Firebase client's transport, edits a synthetic profile, verifies a bounded error with the draft retained, and uses a separate online client to prove the server name and timestamp did not change. After reconnecting, an explicit retry must close the editor and update the server, confirmed by both clients. Cleanup restores the original synthetic profile.
+- This is an explicit retry flow, not automatic background synchronization or offline queued profile editing. OS-wide network loss and the final Android release still require their separate checks.
+- Run native integration checks with private synthetic credentials supplied through `--dart-define-from-file` and `--keep-app-running`. Credentials and generated screenshots are not committed.
+
+Full unit/widget suite after this fix: **154 passed**, static analysis clean. The unit test and native integration scenario are separate commits; actual commit timestamps are spaced at least five minutes apart as requested.
