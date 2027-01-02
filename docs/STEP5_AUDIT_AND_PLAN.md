@@ -14,7 +14,7 @@ This is a source audit plus automated fake-backed checks, not a claim that every
 | Missing/invalid data | Model defaults and malformed-record tests exist. | Audit restoration of persisted preferences and final offline empty/error states. |
 | Previously loaded main list offline | Firestore native cache is available, but profile startup always required a transaction. | Efe's first fix removes the profile gate blocker. Group/expense cached list behavior still needs explicit implementation review and device testing. |
 | Stale-data indication and reconnect | Group/expense snapshots discard metadata; no whole-list stale notice. | Add list-level cache/freshness state and metadata updates. The profile now has its own cached-data notice. |
-| Bounded network actions | Group/expense writes and profile transactions have time limits. | Test offline save/delete and reconnect semantics. Audit Firebase auth/reset requests and late completions so loading cannot last forever. |
+| Bounded network actions | Group/expense writes and profile transactions have time limits. | Test offline save/delete and reconnect semantics. Account auth/reset deadlines and late-response guards are now covered by independent regression tests; see STEP5_SLOW_AUTH_VERIFICATION.md. |
 | No previous-account cached display | UID-scoped queries, listener cancellation and cleared memory exist. | New cached-profile widget test verifies account switch. Group/expense and physical-device cache isolation still need final checks. |
 | Automated tests | Existing tests already exceed 3 unit + 2 widget minimum. | Keep tests offline/fake-backed; each member must add their own Step 5 test. Include persistence/cache coverage and final output screenshot. |
 | Five fixed bugs as Issues | Prior issues/commits must not be assumed to satisfy fixes made in this step. | Record at least five actual Step 5 fixes with issue-to-commit links. Efe's first is #10. |
@@ -51,7 +51,7 @@ All 144 unit/widget tests passed; analyzer result is recorded with the fix commi
 
 1. On a demo account, load profile/groups online, disable network and restart; verify cached entry and list access. Reconnect and verify updates. Never use personal account data for artifacts.
 2. Recheck account switch while offline; no earlier user's name, photo or group should appear.
-3. Reproduce slow account/reset requests before choosing a timeout policy; avoid falsely reporting success or applying stale callbacks.
+3. Completed controlled slow auth/reset checks: bounded 15-second UI waits, guarded late sessions, safe retry and retained form input. See STEP5_SLOW_AUTH_VERIFICATION.md.
 4. Reproduce delayed Android gallery recovery overwriting a newer selection's error state, then fix with a dedicated regression test if confirmed.
 
 ## Native profile offline verification
@@ -64,3 +64,5 @@ Two separate integration test processes passed on iPhone 17 Pro (iOS 26.4):
 This verifies native cache persistence and reconnect handling for the profile. It does not claim an OS-wide airplane-mode test, main-list offline completeness, Android release verification or offline profile editing. Production profile saves still require server acknowledgement.
 
 Screenshots are produced under ignored `cs310_project/screenshots/`: `step5_profile_01_online.png`, `step5_profile_02_offline_restart.png`, `step5_profile_03_reconnected.png`. Use private synthetic-account credentials outside Git.
+
+Slow authentication work adds two separately tracked bugs (#11 and #12) and nine independent fake-backed tests. The current full suite passes 153 tests. This does not complete the group-wide five-bug/release requirement.

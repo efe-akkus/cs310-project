@@ -79,3 +79,5 @@ Repository: https://github.com/efe-akkus/cs310-project
 ## Step 5 status
 
 See [the requirement audit and team plan](docs/STEP5_AUDIT_AND_PLAN.md). Account startup can now restore the authenticated UID’s cached Firestore profile, and the profile screen indicates potentially stale cached data until a server snapshot arrives. This does not yet certify main-list offline behavior or the final release build. Remaining known gaps include group/expense offline freshness indicators, the legacy large-record Shared Preferences mirror, final Android name/icon/release verification, five Step 5 bug records and the final private submission report.
+
+Slow login and password recovery now have bounded waits, retained form input and guarded late responses. See [slow authentication verification](docs/STEP5_SLOW_AUTH_VERIFICATION.md) for retry semantics and one-test-per-commit coverage.
