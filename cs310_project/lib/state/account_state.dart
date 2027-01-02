@@ -11,6 +11,10 @@ class AccountState extends ChangeNotifier {
   final AuthService auth;
   final ProfileRepository repository;
   final ProfilePhotoPicker photoPicker;
+  final Duration requestTimeout;
+  Future<void>? _authenticationFlight;
+  bool _bufferAuthentication = false, _rejectAuthentication = false;
+  bool _authenticationCleanupFailed = false;
   StreamSubscription<AuthIdentity?>? _authSubscription;
   StreamSubscription<UserProfile?>? _profileSubscription;
   AuthIdentity? user;
@@ -28,9 +32,10 @@ class AccountState extends ChangeNotifier {
     required this.auth,
     required this.repository,
     ProfilePhotoPicker? photoPicker,
+    this.requestTimeout = const Duration(seconds: 15),
   }) : photoPicker = photoPicker ?? DeviceProfilePhotoPicker() {
     _authSubscription = auth.authChanges().listen(
-      _sessionChanged,
+      _authChanged,
       onError: (Object error) {
         restoringSession = false;
         authError = accountError(error);
@@ -41,6 +46,13 @@ class AccountState extends ChangeNotifier {
 
   void _notify() {
     if (!_disposed) notifyListeners();
+  }
+
+  void _authChanged(AuthIdentity? identity) {
+    if (_disposed || _bufferAuthentication) return;
+    if (_rejectAuthentication && identity != null) return;
+    if (!restoringSession && identity?.uid == user?.uid) return;
+    unawaited(_sessionChanged(identity));
   }
 
   Future<void> _sessionChanged(AuthIdentity? identity) async {
@@ -109,15 +121,74 @@ class AccountState extends ChangeNotifier {
   }
 
   Future<bool> _authenticate(Future<void> Function() operation) async {
-    if (busy || resettingPassword) return false;
+    if (_disposed || busy || resettingPassword) return false;
+    if (_authenticationFlight != null) {
+      authError = _authenticationCleanupFailed
+          ? 'The previous sign-in could not be cleared. Restart the app before trying again.'
+          : 'The previous sign-in is still finishing. Please wait and try again.';
+      _notify();
+      return false;
+    }
     busy = true;
     authError = null;
+    _bufferAuthentication = true;
+    _rejectAuthentication = false;
+    _authenticationCleanupFailed = false;
     _notify();
+    var expired = false;
+    final flight = Future<void>.sync(operation);
+    _authenticationFlight = flight;
+    Future<void> finish() async {
+      // Future.timeout does not cancel Firebase's native request. Never allow
+      // a late successful request to open a protected route or race a retry.
+      if ((expired || _disposed) && auth.currentIdentity != null) {
+        try {
+          await auth.signOut().timeout(requestTimeout);
+        } catch (_) {
+          _authenticationCleanupFailed = true;
+          if (!_disposed) {
+            authError =
+                'The previous sign-in could not be cleared. Restart the app before trying again.';
+            _notify();
+          }
+          return; // Keep retries blocked rather than expose an unsafe session.
+        }
+      }
+      if (identical(_authenticationFlight, flight)) {
+        _authenticationFlight = null;
+      }
+    }
+
+    unawaited(
+      flight.then<void>(
+        (_) => finish(),
+        onError: (Object _, StackTrace _) => finish(),
+      ),
+    );
     try {
-      await operation();
+      await flight.timeout(
+        requestTimeout,
+        onTimeout: () {
+          expired = true;
+          _rejectAuthentication = true;
+          _bufferAuthentication = false;
+          throw TimeoutException('Authentication request timed out.');
+        },
+      );
+      if (_disposed) return false;
+      final identity = auth.currentIdentity;
+      if (identity == null) {
+        throw const AccountFailure(
+          'Sign-in could not be confirmed. Please try again.',
+        );
+      }
+      _bufferAuthentication = false;
+      _authChanged(identity);
       return true;
     } catch (error) {
-      authError = accountError(error);
+      _rejectAuthentication = true;
+      _bufferAuthentication = false;
+      if (!_disposed) authError = accountError(error);
       return false;
     } finally {
       busy = false;

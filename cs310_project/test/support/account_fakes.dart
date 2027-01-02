@@ -12,6 +12,8 @@ class FakeAuthService implements AuthService {
   int signInCalls = 0, resetCalls = 0;
   String? resetEmail;
   FakeAuthService([this.current]);
+  @override
+  AuthIdentity? get currentIdentity => current;
   void emit(AuthIdentity? value) {
     current = value;
     changes.add(value);

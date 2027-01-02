@@ -44,6 +44,18 @@ class FirebaseAuthService implements AuthService {
   final FirebaseAuth auth;
   FirebaseAuthService(this.auth);
   @override
+  AuthIdentity? get currentIdentity {
+    final user = auth.currentUser;
+    return user == null
+        ? null
+        : AuthIdentity(
+            uid: user.uid,
+            email: user.email ?? '',
+            displayName: user.displayName ?? '',
+          );
+  }
+
+  @override
   Stream<AuthIdentity?> authChanges() => auth.authStateChanges().map(
     (user) => user == null
         ? null

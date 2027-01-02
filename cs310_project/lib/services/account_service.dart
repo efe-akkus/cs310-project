@@ -8,6 +8,7 @@ class AccountFailure implements Exception {
 }
 
 abstract interface class AuthService {
+  AuthIdentity? get currentIdentity;
   Stream<AuthIdentity?> authChanges();
   Future<void> signIn(String email, String password);
   Future<void> register(String email, String password);
