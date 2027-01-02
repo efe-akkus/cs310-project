@@ -194,22 +194,40 @@ class FirebaseProfileDocumentStore implements ProfileDocumentStore {
 
   @override
   Future<void> update(UserProfile profile) async {
-    // Server transaction: do not report success for an unacknowledged offline write.
-    await firestore.runTransaction((transaction) async {
-      final doc = _doc(profile.uid);
-      final snapshot = await transaction.get(doc);
-      if (!snapshot.exists) {
-        throw const AccountFailure(
-          'Your profile is missing. Reload your profile and try again.',
-        );
+    // The SDK transaction timeout does not reliably bound its Dart future
+    // offline. Check server availability before starting a write transaction.
+    final elapsed = Stopwatch()..start();
+    Duration remaining() {
+      final budget = const Duration(seconds: 15) - elapsed.elapsed;
+      if (budget <= Duration.zero) {
+        throw TimeoutException('Profile save timed out.');
       }
-      transaction.update(doc, {
-        'fullName': profile.fullName,
-        'photoUrl': profile.photoUrl,
-        'photoBase64': profile.photoBase64,
-        'iban': profile.iban,
-        'updatedAt': FieldValue.serverTimestamp(),
-      });
-    }, timeout: const Duration(seconds: 15));
+      return budget;
+    }
+
+    final doc = _doc(profile.uid);
+    final readBudget = remaining();
+    await doc.get(const GetOptions(source: Source.server)).timeout(readBudget);
+    final writeBudget = remaining();
+    await firestore
+        .runTransaction((transaction) async {
+          remaining();
+          final snapshot = await transaction.get(doc);
+          // A delayed read/retry must not start a new write after the UI deadline.
+          remaining();
+          if (!snapshot.exists) {
+            throw const AccountFailure(
+              'Your profile is missing. Reload your profile and try again.',
+            );
+          }
+          transaction.update(doc, {
+            'fullName': profile.fullName,
+            'photoUrl': profile.photoUrl,
+            'photoBase64': profile.photoBase64,
+            'iban': profile.iban,
+            'updatedAt': FieldValue.serverTimestamp(),
+          });
+        }, timeout: writeBudget)
+        .timeout(writeBudget);
   }
 }
