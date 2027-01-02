@@ -12,7 +12,7 @@ class AccountState extends ChangeNotifier {
   final ProfileRepository repository;
   final ProfilePhotoPicker photoPicker;
   final Duration requestTimeout;
-  Future<void>? _authenticationFlight;
+  Future<void>? _authenticationFlight, _resetFlight;
   bool _bufferAuthentication = false, _rejectAuthentication = false;
   bool _authenticationCleanupFailed = false;
   StreamSubscription<AuthIdentity?>? _authSubscription;
@@ -198,6 +198,12 @@ class AccountState extends ChangeNotifier {
 
   Future<bool> sendPasswordReset(String email) async {
     if (_disposed || busy || resettingPassword) return false;
+    if (_resetFlight != null) {
+      resetError =
+          'The previous reset request is still finishing. Check your inbox before trying again.';
+      _notify();
+      return false;
+    }
     resetError = null;
     final address = email.trim();
     if (!RegExp(r'^[^\s@]+@[^\s@]+\.[^\s@]+$').hasMatch(address)) {
@@ -207,11 +213,27 @@ class AccountState extends ChangeNotifier {
     }
     resettingPassword = true;
     _notify();
+    final flight = Future<void>.sync(() => auth.sendPasswordReset(address));
+    _resetFlight = flight;
+    void finish() {
+      if (identical(_resetFlight, flight)) _resetFlight = null;
+    }
+
+    unawaited(
+      flight.then<void>(
+        (_) => finish(),
+        onError: (Object _, StackTrace _) => finish(),
+      ),
+    );
     try {
-      await auth.sendPasswordReset(address);
+      await flight.timeout(requestTimeout);
       return !_disposed;
     } catch (error) {
-      if (!_disposed) resetError = accountError(error);
+      if (!_disposed) {
+        resetError = error is TimeoutException
+            ? 'The request timed out. A reset email may still arrive. Check your inbox before trying again.'
+            : accountError(error);
+      }
       return false;
     } finally {
       resettingPassword = false;
